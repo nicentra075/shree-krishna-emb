@@ -150,7 +150,7 @@ class DesignModel extends DesignEntity {
     return raw
         .whereType<Map>()
         .map((m) => DesignFileRef.fromMap(Map<String, dynamic>.from(m)))
-        .where((f) => f.url.isNotEmpty)
+        .where((f) => f.key.isNotEmpty)
         .toList();
   }
 }

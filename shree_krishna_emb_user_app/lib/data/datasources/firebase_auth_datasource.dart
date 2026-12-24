@@ -1,6 +1,8 @@
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:shree_krishna_core/constants/firestore_collections.dart';
 import 'package:shree_krishna_core/models/user_model.dart';
 import 'package:shree_krishna_core/errors/exceptions.dart';
 import 'package:shree_krishna_emb/domain/repositories/auth_repository.dart';
@@ -45,6 +47,8 @@ abstract class FirebaseAuthDataSource {
 
   Future<void> signOut(String userId);
 
+  Future<void> deleteAccount();
+
   Future<UserModel?> getCurrentUser();
 
   Future<void> sendPasswordResetEmail(String email);
@@ -54,6 +58,9 @@ class FirebaseAuthDataSourceImpl implements FirebaseAuthDataSource {
   final FirebaseAuth _firebaseAuth;
   final FirebaseFirestore _firestore;
   final GoogleSignIn _googleSignIn;
+
+  /// Set when Android verified the phone number without an SMS code.
+  PhoneAuthCredential? _instantCredential;
 
   FirebaseAuthDataSourceImpl({
     required FirebaseAuth firebaseAuth,
@@ -99,14 +106,27 @@ class FirebaseAuthDataSourceImpl implements FirebaseAuthDataSource {
       // `role: 'user'` is REQUIRED by firestore.rules users-create
       // (request.resource.data.role in ['user','designer']); without it the
       // create is denied. Self-signup can only ever be 'user' (never 'admin').
-      await _firestore.collection('users').doc(uid).set({
-        ...user.toFirebaseJson(),
-        'role': 'user',
-      });
+      try {
+        await _firestore.collection('users').doc(uid).set({
+          ...user.toFirebaseJson(),
+          'role': 'user',
+        });
+      } catch (_) {
+        // Without a profile this account could neither sign in ("profile not
+        // found") nor sign up again ("already exists"), so undo it.
+        try {
+          await userCredential.user!.delete();
+        } catch (e) {
+          AppLogger.logError('signUpWithEmail rollback failed', error: e);
+        }
+        rethrow;
+      }
 
       return user;
     } on FirebaseAuthException catch (e) {
       throw ServerException(message: _handleAuthException(e));
+    } on ServerException {
+      rethrow;
     } catch (e) {
       throw ServerException(message: 'Failed to sign up: ${e.toString()}');
     }
@@ -147,6 +167,8 @@ class FirebaseAuthDataSourceImpl implements FirebaseAuthDataSource {
       rethrow;
     } on FirebaseAuthException catch (e) {
       throw ServerException(message: _handleAuthException(e));
+    } on ServerException {
+      rethrow;
     } catch (e) {
       throw ServerException(message: 'Failed to sign in: ${e.toString()}');
     }
@@ -157,66 +179,15 @@ class FirebaseAuthDataSourceImpl implements FirebaseAuthDataSource {
     try {
       AppLogger.logOperation('signInWithGoogle', status: 'initiating');
 
-      // v7.2.0: Stream-based authentication pattern from official demo
-      final userCompleter = Completer<GoogleSignInAccount?>();
-
-      late StreamSubscription<GoogleSignInAuthenticationEvent> subscription;
-      subscription = _googleSignIn.authenticationEvents.listen(
-        (GoogleSignInAuthenticationEvent event) {
-          AppLogger.logOperation(
-            'signInWithGoogle',
-            status: 'authentication event received',
-          );
-
-          // v7.2.0 pattern match: switch on event type
-          final GoogleSignInAccount? user = switch (event) {
-            GoogleSignInAuthenticationEventSignIn() => event.user,
-            GoogleSignInAuthenticationEventSignOut() => null,
-          };
-
-          if (!userCompleter.isCompleted) {
-            userCompleter.complete(user);
-          }
-          subscription.cancel();
-        },
-        onError: (Object error) {
-          AppLogger.logError(
-            'signInWithGoogle',
-            error: 'Authentication event stream error: $error',
-          );
-          if (!userCompleter.isCompleted) {
-            userCompleter.completeError(error);
-          }
-          subscription.cancel();
-        },
-      );
-
-      // v7.2.0: Use authenticate() if supported (recommended path)
-      AppLogger.logOperation(
-        'signInWithGoogle',
-        status: 'calling authenticate()',
-      );
-      if (_googleSignIn.supportsAuthenticate()) {
-        await _googleSignIn.authenticate();
-      } else {
-        // Platform doesn't support authenticate() - shouldn't happen on modern platforms
+      if (!_googleSignIn.supportsAuthenticate()) {
         throw ServerException(
           message: 'Platform does not support Google authentication',
         );
       }
 
-      // Wait for authentication event (with timeout safety)
-      final googleUser = await userCompleter.future.timeout(
-        const Duration(seconds: 30),
-      );
-
-      if (googleUser == null) {
-        AppLogger.logOperation(
-          'signInWithGoogle',
-          status: 'user cancelled sign in',
-        );
-        throw ServerException(message: 'Google sign in cancelled');
-      }
+      // authenticate() returns the account directly and throws
+      // GoogleSignInException on cancel/misconfiguration.
+      final googleUser = await _googleSignIn.authenticate();
 
       AppLogger.logOperation(
         'signInWithGoogle',
@@ -328,15 +299,20 @@ class FirebaseAuthDataSourceImpl implements FirebaseAuthDataSource {
       }
     } on SuspendedAccountException {
       rethrow;
-    } on TimeoutException {
-      AppLogger.logError('signInWithGoogle', error: 'Authentication timed out');
-      throw ServerException(message: 'Google sign in timed out');
+    } on GoogleSignInException catch (e) {
+      AppLogger.logError(
+        'signInWithGoogle',
+        error: 'Google error: ${e.code} - ${e.description}',
+      );
+      throw ServerException(message: _handleGoogleException(e));
     } on FirebaseAuthException catch (e) {
       AppLogger.logError(
         'signInWithGoogle',
         error: 'Firebase error: ${e.code} - ${e.message}',
       );
       throw ServerException(message: _handleAuthException(e));
+    } on ServerException {
+      rethrow;
     } catch (e) {
       AppLogger.logError(
         'signInWithGoogle',
@@ -441,6 +417,8 @@ class FirebaseAuthDataSourceImpl implements FirebaseAuthDataSource {
         error: 'Firebase error: ${e.code} - ${e.message}',
       );
       throw ServerException(message: _handleAuthException(e));
+    } on ServerException {
+      rethrow;
     } catch (e) {
       AppLogger.logError(
         'signInWithApple',
@@ -458,18 +436,13 @@ class FirebaseAuthDataSourceImpl implements FirebaseAuthDataSource {
 
       await _firebaseAuth.verifyPhoneNumber(
         phoneNumber: phoneNumber,
-        verificationCompleted: (PhoneAuthCredential credential) async {
+        verificationCompleted: (PhoneAuthCredential credential) {
+          // Android can verify a number instantly, without sending an SMS.
+          // Keep the credential; verifyPhoneOtp signs in with it.
           if (!isCompleted) {
             isCompleted = true;
-            await _firebaseAuth.signInWithCredential(credential);
-            if (!completer.isCompleted) {
-              completer.completeError(
-                ServerException(
-                  message:
-                      'Auto verification completed, but OTP flow was not initiated',
-                ),
-              );
-            }
+            _instantCredential = credential;
+            completer.complete(AuthRepository.instantVerificationId);
           }
         },
         verificationFailed: (FirebaseAuthException e) {
@@ -504,6 +477,8 @@ class FirebaseAuthDataSourceImpl implements FirebaseAuthDataSource {
       final verificationId = await completer.future;
 
       return verificationId;
+    } on ServerException {
+      rethrow;
     } catch (e) {
       throw ServerException(
         message: 'Failed to send phone OTP: ${e.toString()}',
@@ -518,10 +493,16 @@ class FirebaseAuthDataSourceImpl implements FirebaseAuthDataSource {
     String? phoneNumber,
   }) async {
     try {
-      final credential = PhoneAuthProvider.credential(
-        verificationId: verificationId,
-        smsCode: smsCode,
-      );
+      final instantCredential = _instantCredential;
+      _instantCredential = null;
+      final credential =
+          verificationId == AuthRepository.instantVerificationId &&
+              instantCredential != null
+          ? instantCredential
+          : PhoneAuthProvider.credential(
+              verificationId: verificationId,
+              smsCode: smsCode,
+            );
 
       final userCredential = await _firebaseAuth.signInWithCredential(
         credential,
@@ -571,6 +552,8 @@ class FirebaseAuthDataSourceImpl implements FirebaseAuthDataSource {
       rethrow;
     } on FirebaseAuthException catch (e) {
       throw ServerException(message: _handleAuthException(e));
+    } on ServerException {
+      rethrow;
     } catch (e) {
       throw ServerException(message: 'Failed to verify OTP: ${e.toString()}');
     }
@@ -635,6 +618,25 @@ class FirebaseAuthDataSourceImpl implements FirebaseAuthDataSource {
     } catch (e) {
       throw ServerException(message: 'Failed to sign out: ${e.toString()}');
     }
+  }
+
+  @override
+  Future<void> deleteAccount() async {
+    // Runs on the server: security rules don't let users delete these records.
+    try {
+      await FirebaseFunctions.instanceFor(
+        region: CloudFunctionNames.region,
+      ).httpsCallable(CloudFunctionNames.deleteMyAccount).call<void>();
+    } on FirebaseFunctionsException catch (e) {
+      AppLogger.logError('deleteAccount failed: ${e.code}', error: e);
+      throw ServerException(
+        message: e.code == 'failed-precondition' && e.message != null
+            ? e.message!
+            : 'Could not delete your account. Please check your connection '
+                  'and try again',
+      );
+    }
+    await _signOutFully();
   }
 
   @override
@@ -717,7 +719,32 @@ class FirebaseAuthDataSourceImpl implements FirebaseAuthDataSource {
     return DateTime.now().millisecondsSinceEpoch;
   }
 
+  String _handleGoogleException(GoogleSignInException e) {
+    switch (e.code) {
+      case GoogleSignInExceptionCode.canceled:
+      case GoogleSignInExceptionCode.interrupted:
+        return 'Google sign in cancelled';
+      case GoogleSignInExceptionCode.clientConfigurationError:
+      case GoogleSignInExceptionCode.providerConfigurationError:
+        return 'Google sign in is not available right now. Please use another '
+            'sign in option';
+      default:
+        return 'Google sign in failed. Please try again';
+    }
+  }
+
   String _handleAuthException(FirebaseAuthException e) {
+    // Phone OTP needs the Firebase project on a billed (Blaze) plan. Android
+    // reports this only inside the message, under a generic error code.
+    if (e.code == 'billing-not-enabled' ||
+        (e.message ?? '').contains('BILLING_NOT_ENABLED')) {
+      AppLogger.logError(
+        'Firebase billing is disabled: phone OTP cannot be sent',
+        error: e,
+      );
+      return 'Phone sign in is temporarily unavailable. Please use email or '
+          'Google';
+    }
     switch (e.code) {
       case 'weak-password':
         return 'The password provided is too weak';
@@ -731,6 +758,9 @@ class FirebaseAuthDataSourceImpl implements FirebaseAuthDataSource {
         return 'No user found for this email';
       case 'wrong-password':
         return 'Wrong password provided';
+      case 'invalid-credential':
+      case 'INVALID_LOGIN_CREDENTIALS':
+        return 'Incorrect email or password';
       case 'invalid-verification-code':
         return 'Invalid OTP code';
       case 'session-expired':

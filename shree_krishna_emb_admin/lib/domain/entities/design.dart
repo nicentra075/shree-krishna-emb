@@ -1,12 +1,37 @@
+import 'dart:math';
+
 import 'package:equatable/equatable.dart';
 
 /// The downloadable design source files supported by the platform.
 const List<String> kDesignFormats = ['DST', 'EMB', 'DHE'];
 
+/// The design format matching a file's extension, or null when the extension
+/// is not one of [kDesignFormats].
+String? designFormatFromName(String fileName) {
+  final ext = fileName.split('.').last.trim().toUpperCase();
+  return kDesignFormats.contains(ext) ? ext : null;
+}
+
+/// Picks a new `<prefix>-<6 random digits>` design code that [isTaken] says is
+/// free. Codes are never typed by hand and never change after creation.
+Future<String> allocateDesignCode({
+  required String prefix,
+  required Future<bool> Function(String code) isTaken,
+  Random? random,
+}) async {
+  final rng = random ?? Random.secure();
+  for (var attempt = 0; attempt < 10; attempt++) {
+    final code = '$prefix-${100000 + rng.nextInt(900000)}';
+    if (!await isTaken(code)) return code;
+  }
+  throw StateError('No free design code found');
+}
+
 /// A single downloadable design source file attached to a design, tagged with
-/// its [format] (DST | EMB | DHE). The end user downloads these once they own
-/// the design. [path] is the Storage path (used for management); it may be
-/// empty for an externally-hosted URL.
+/// its [format] (DST | EMB | DHE). Buyers get these from the server after a
+/// purchase check, so only the Storage [path] is saved on the design: a [url]
+/// there would let anyone signed in download the file. [url] is kept only for
+/// files hosted elsewhere, which have no [path].
 class DesignFileRef extends Equatable {
   final String format;
   final String name;
@@ -32,10 +57,16 @@ class DesignFileRef extends Equatable {
         : 0,
   );
 
+  /// Identifies the file, whichever way it is stored.
+  String get key => path.isNotEmpty ? path : url;
+
+  /// True when the saved design still carries a direct link to a paid file.
+  bool get exposesLink => url.contains('/o/design_files%2F');
+
   Map<String, dynamic> toMap() => {
     'format': format,
     'name': name,
-    'url': url,
+    if (path.isEmpty) 'url': url,
     'path': path,
     'sizeBytes': sizeBytes,
   };

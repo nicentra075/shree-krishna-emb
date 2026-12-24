@@ -40,6 +40,9 @@ class PlatformConfigState extends Equatable {
 
   String get razorpayKeyId => config?.activeRazorpayKeyId ?? '';
 
+  /// Test payments go through the server like live ones when it has the secret.
+  bool get useServerInTestMode => config?.testSecretSet ?? false;
+
   String get buyerSupportEmail => config?.settings.supportEmail ?? '';
 
   PlatformConfigState copyWith({

@@ -415,6 +415,9 @@ abstract class LocaleStrings {
   String get razorpaySecretHint;
   String get razorpaySecretSavedHint;
   String get razorpaySecretSaved;
+  String get razorpayTestKeyInvalid;
+  String get razorpayLiveKeyInvalid;
+  String get razorpaySecretRequired;
   String get feeValidationError;
   // Settings tabs
   String get settingsTabGeneral;
@@ -473,4 +476,22 @@ abstract class LocaleStrings {
   String get noAdminNotifications;
   String get adminNotificationsTitle;
   String get viewMore;
+
+  // ---- Design form ----
+  String get basicDetails;
+  String get collectionAndStatus;
+  String get pricingSection;
+  String get designSpecifications;
+  String get designFilesHelp;
+  String get addDesignFiles;
+  String filesCount(int count);
+  String removeFormatMessage(String format, int count);
+  String get designNameHint;
+  String get designCodeAuto;
+  String get needleCountHint;
+  String get descriptionHint;
+  String get priceRequired;
+  String get wholeNumberOnly;
+  String get discountTooHigh;
+  String get checkHighlightedFields;
 }

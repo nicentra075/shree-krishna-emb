@@ -11,6 +11,7 @@ import 'package:shree_krishna_emb_admin/bloc/transactions/orders_cubit.dart';
 import 'package:shree_krishna_emb_admin/l10n/app_localization.dart';
 import 'package:shree_krishna_emb_admin/screens/transactions/order_detail_dialog.dart';
 import 'package:shree_krishna_emb_admin/screens/transactions/widgets/order_status_chip.dart';
+import 'package:shree_krishna_emb_admin/screens/transactions/widgets/test_order_chip.dart';
 
 /// Admin Transactions list — orders with status filter, date range, search and
 /// pagination, plus a per-row detail dialog with a refund action.
@@ -385,14 +386,24 @@ class _OrderRow extends StatelessWidget {
               final info = Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    order.id,
-                    style: AppTextStyles.labelLarge(
-                      color: colorScheme.onSurface,
-                      fontWeight: FontWeight.w700,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          order.displayId,
+                          style: AppTextStyles.labelLarge(
+                            color: colorScheme.onSurface,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (order.isTestOrder) ...[
+                        const SizedBox(width: 8),
+                        const TestOrderChip(),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -698,6 +709,8 @@ class _DateRangeDialogState extends State<_DateRangeDialog> {
     required VoidCallback onTap,
   }) {
     return Column(
+      // Without this the fields stretch the dialog to the screen height.
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(

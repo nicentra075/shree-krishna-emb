@@ -49,13 +49,12 @@ class RazorpayTestCheckout implements CheckoutService {
         'currency': 'INR',
         'name': _businessName.isEmpty ? 'Shree Krishna' : _businessName,
         'description': 'Design purchase',
-        // Prefill the buyer's contact + email so Razorpay (and UPI) skip asking
-        // for them — they're already known from the signed-in account.
-        if (draft.razorpayPrefill.isNotEmpty) 'prefill': draft.razorpayPrefill,
+        // Already known from the account, so the sheet needn't ask.
+        ...draft.razorpayContactOptions,
       });
     } catch (e, s) {
       AppLogger.logError('Razorpay open failed', error: e, stackTrace: s);
-      _settle(CheckoutResult.fail(e.toString()));
+      _settle(CheckoutResult.fail(CheckoutFailure.generic));
     }
 
     return completer.future;
@@ -77,7 +76,7 @@ class RazorpayTestCheckout implements CheckoutService {
         error: e,
         stackTrace: s,
       );
-      _settle(CheckoutResult.fail(e.toString()));
+      _settle(CheckoutResult.fail(CheckoutFailure.generic));
     }
   }
 
@@ -87,7 +86,7 @@ class RazorpayTestCheckout implements CheckoutService {
       return;
     }
     AppLogger.logError('Razorpay payment error: ${response.message}');
-    _settle(CheckoutResult.fail(response.message ?? 'Payment failed'));
+    _settle(CheckoutResult.fail(CheckoutFailure.generic));
   }
 
   void _onExternalWallet(ExternalWalletResponse response) {

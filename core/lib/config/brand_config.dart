@@ -24,6 +24,10 @@ class BrandConfig {
   final Color primaryColor;
   final Color secondaryColor;
 
+  /// Registered business details shown on the About screen.
+  final String businessName;
+  final String businessAddress;
+
   /// Support & legal endpoints. Empty string = feature hidden in the UI
   /// (e.g. the WhatsApp row only renders when [supportWhatsApp] is set).
   final String supportEmail;
@@ -35,6 +39,9 @@ class BrandConfig {
   final String androidPackageId;
   final String iosBundleId;
 
+  /// Prefix of auto-generated design codes, e.g. SK-482913.
+  final String designCodePrefix;
+
   /// Android notification channel id — MUST stay stable per install.
   final String notificationChannelId;
 
@@ -45,12 +52,15 @@ class BrandConfig {
     this.logoDarkAsset,
     required this.primaryColor,
     required this.secondaryColor,
+    this.businessName = '',
+    this.businessAddress = '',
     this.supportEmail = '',
     this.supportWhatsApp = '',
     this.privacyPolicyUrl = '',
     this.termsUrl = '',
     this.androidPackageId = '',
     this.iosBundleId = '',
+    this.designCodePrefix = 'DS',
     this.notificationChannelId = 'brand_default_channel',
   });
 
@@ -58,15 +68,20 @@ class BrandConfig {
   static const BrandConfig shreeKrishnaEmb = BrandConfig(
     appName: 'Shree Krishna Embroidery',
     companyName: 'Shree Krishna Embroidery',
+    logoAsset: 'assets/brand/logo.png',
     primaryColor: Color(0xFF8B4513),
     secondaryColor: Color(0xFFFF9933),
-    // TODO(owner): real support contacts before store submission (DEC-3).
-    supportEmail: '',
-    supportWhatsApp: '',
+    businessName: 'Shree Krishna EMB',
+    businessAddress:
+        'E 26/2, Akar Park Society, Vijalpor, Navsari, Gujarat, India',
+    supportEmail: 'nicentra.solutions@gmail.com',
+    // Digits only with country code, as wa.me links require.
+    supportWhatsApp: '918490821271',
     privacyPolicyUrl: 'https://shree-krishna-emb.web.app/privacy.html',
     termsUrl: 'https://shree-krishna-emb.web.app/terms.html',
     androidPackageId: 'com.nicentra.shree_krishna_emb',
     iosBundleId: 'com.nicentra.shreeKrishnaEmb',
+    designCodePrefix: 'SK',
     notificationChannelId: 'ske_default_channel',
   );
 

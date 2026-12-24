@@ -1,21 +1,26 @@
 /**
  * createRazorpayOrder — onCall, auth required.
  *
+ * Input:  { expectedTotal?: number }  the rupee total the buyer was shown
+ * Output: { razorpayOrderId, amount (paise), currency, keyId, orderDocId, ... }
+ *     or  { completed: true, orderDocId } when there is nothing left to pay
+ *
  * Flow (docs/integration/FIRESTORE_SCHEMA.md §8 Purchase):
- *   1. Read the caller's carts/{uid}.
- *   2. Re-read each design server-side from designs/{id} — NEVER trust client
- *      prices. Skip inactive / not-ready designs.
- *   3. Compute itemsSubtotal + platformFee% + gst% from config/platform
- *      (formula in utils/money.ts). All money is int paise.
- *   4. razorpay.orders.create({ amount: totalAmount (paise), currency:'INR' })
- *      using the secret/key for the active mode (test vs live).
- *   5. Write orders/{razorpayOrderId} status 'created' with a frozen
- *      item/price/percent snapshot.
- *   6. Return { razorpayOrderId, amount, currency, keyId, orderDocId }.
+ *   1. If an earlier order for these designs was in fact paid (app closed,
+ *      network lost, webhook missed), finish THAT one instead of charging twice.
+ *   2. Price the cart from designs/{id} — NEVER from client prices. Designs
+ *      that are inactive or already owned are left out.
+ *   3. Compute fee + GST (utils/money.ts). Money is integer rupees.
+ *   4. If the total differs from what the buyer saw, correct their cart and
+ *      stop: nobody is charged an amount they were not shown.
+ *   5. Create the Razorpay order (paise) and write orders/{razorpayOrderId}.
+ *
+ * Errors carry `details.reason` so the app can show a localized message.
  */
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { logger } from "firebase-functions/v2";
 
-import { Collections, DesignStatus, OrderStatus } from "../config/constants";
+import { Collections, OrderStatus } from "../config/constants";
 import {
   RAZORPAY_KEY_SECRET,
   RAZORPAY_KEY_SECRET_LIVE,
@@ -23,10 +28,26 @@ import {
   SECRETS_ENCRYPTION_KEY,
 } from "../config/secrets";
 import { db } from "../lib/firebase";
-import { buildRazorpayClient, loadPlatformConfig } from "../lib/razorpay";
-import { computeOrderAmounts } from "../utils/money";
+import {
+  buildRazorpayClient,
+  loadPlatformConfig,
+  razorpayErrorMessage,
+} from "../lib/razorpay";
 import { nowIso } from "../utils/dates";
+import { computeOrderAmounts } from "../utils/money";
+import { repriceCart, toOrderItem } from "./checkoutCart";
+import { finalizeOrder } from "./finalizeOrder";
+import { settleOrder } from "./settlePayment";
 import type { CartDoc, OrderDoc, OrderItem } from "./types";
+
+/** Unfinished orders older than this are left to the reconcile job. */
+const RECENT_ORDER_MS = 24 * 60 * 60 * 1000;
+const MAX_RECENT_ORDERS = 5;
+
+async function readCart(uid: string): Promise<CartDoc> {
+  const snap = await db.collection(Collections.carts).doc(uid).get();
+  return (snap.data() as CartDoc | undefined) ?? {};
+}
 
 export const createRazorpayOrder = onCall(
   {
@@ -43,105 +64,148 @@ export const createRazorpayOrder = onCall(
       throw new HttpsError("unauthenticated", "Sign in required.");
     }
     const uid = auth.uid;
+    const { expectedTotal } = (request.data ?? {}) as {
+      expectedTotal?: number;
+    };
 
-    // ---- 1. Read the caller's cart ----------------------------------------
-    const cartSnap = await db.collection(Collections.carts).doc(uid).get();
-    const cart = (cartSnap.data() as CartDoc | undefined) ?? {};
-    const cartItems = cart.items ?? [];
-    if (cartItems.length === 0) {
-      throw new HttpsError("failed-precondition", "Your cart is empty.");
-    }
-
-    // ---- 2. Re-read each design server-side (authoritative prices) ---------
-    const platform = await loadPlatformConfig().catch((e: unknown) => {
-      throw new HttpsError(
-        "failed-precondition",
-        `Platform config unavailable: ${(e as Error).message}`,
-      );
-    });
-
-    // De-dupe designIds (digital goods: one purchase per design).
-    const designIds = [...new Set(cartItems.map((i) => i.designId))];
-    const designSnaps = await db.getAll(
-      ...designIds.map((id) => db.collection(Collections.designs).doc(id)),
-    );
-
-    const items: OrderItem[] = [];
-    for (const snap of designSnaps) {
-      if (!snap.exists) continue;
-      const d = snap.data() as Record<string, unknown>;
-      // Only active designs are purchasable.
-      if (d.status !== DesignStatus.active) continue;
-      // Free designs are claimed without payment — never in a paid order.
-      if (d.isFree === true) continue;
-
-      // Authoritative price in integer RUPEES. The admin catalog stores
-      // price/finalPrice as rupees (see design_model.dart) — finalPrice already
-      // accounts for any discount; fall back to price for older docs.
-      const price =
-        (d.finalPrice as number | undefined) ??
-        (d.price as number | undefined);
-      if (typeof price !== "number" || price <= 0) continue;
-
-      // Map to the real design schema (name / images[] / designFormats[]).
-      const images = d.images as string[] | undefined;
-      const formats = d.designFormats as string[] | undefined;
-      items.push({
-        designId: snap.id,
-        title: (d.name as string | undefined) ?? "",
-        thumbUrl: images && images.length > 0 ? images[0] : "",
-        price, // integer rupees — server-side authoritative
-        fileFormat:
-          formats && formats.length > 0
-            ? formats.join("/")
-            : ((d.designFormat as string | undefined) ?? ""),
-        categoryId: (d.categoryId as string | undefined) ?? "",
-        categoryName: (d.categoryName as string | undefined) ?? "",
+    let cart = await readCart(uid);
+    if (!cart.items?.length) {
+      throw new HttpsError("failed-precondition", "Your cart is empty.", {
+        reason: "cart_empty",
       });
     }
 
-    if (items.length === 0) {
+    let platform;
+    let razorpay;
+    try {
+      platform = await loadPlatformConfig();
+      razorpay = await buildRazorpayClient(platform);
+    } catch (e: unknown) {
+      logger.error("createRazorpayOrder: payments are not configured", e);
       throw new HttpsError(
         "failed-precondition",
-        "No purchasable items in cart (designs may be inactive or unavailable).",
+        "Payments are not set up correctly. Please contact support.",
+        { reason: "not_configured" },
       );
     }
+    const paymentMode = platform.paymentTestMode ? "test" : "live";
 
-    // ---- 3. Compute amounts (integer rupees) ------------------------------
-    const itemsSubtotal = items.reduce((sum, i) => sum + i.price, 0);
+    // ---- 1. Was an earlier attempt already paid? ---------------------------
+    const cartIds = new Set(cart.items.map((i) => i.designId));
+    const unfinished = await db
+      .collection(Collections.orders)
+      .where("userId", "==", uid)
+      .where("status", "in", [OrderStatus.created, OrderStatus.failed])
+      .get();
+    const recent = unfinished.docs
+      .map((d) => ({ id: d.id, order: d.data() as OrderDoc }))
+      .filter(
+        ({ order }) =>
+          (order.paymentMode ?? paymentMode) === paymentMode &&
+          Date.now() - Date.parse(order.createdAt) < RECENT_ORDER_MS &&
+          order.items.some((i) => cartIds.has(i.designId)),
+      )
+      .sort((a, b) => b.order.createdAt.localeCompare(a.order.createdAt))
+      .slice(0, MAX_RECENT_ORDERS);
+    let settledOrderId = "";
+    for (const { id, order } of recent) {
+      try {
+        if (await settleOrder(razorpay, id, order, platform.invoicePrefix)) {
+          settledOrderId = id;
+        }
+      } catch (e: unknown) {
+        // Unknown whether that order was paid, so charging again is not safe.
+        logger.error(`createRazorpayOrder: could not check order ${id}`, e);
+        throw new HttpsError(
+          "unavailable",
+          "Could not reach the payment service. Please try again.",
+          { reason: "gateway_unavailable" },
+        );
+      }
+    }
+    if (settledOrderId) {
+      cart = await readCart(uid); // finalizeOrder removed what was bought
+      if (!cart.items?.length) {
+        return { completed: true, orderDocId: settledOrderId };
+      }
+    }
+
+    // ---- 2. Price the cart server-side --------------------------------------
+    const cartItems = cart.items ?? [];
+    // De-dupe designIds (digital goods: one purchase per design).
+    const designIds = [...new Set(cartItems.map((i) => i.designId))].filter(
+      (id) => id,
+    );
+    const userRef = db.collection(Collections.users).doc(uid);
+    const [userSnap, ...snaps] = await db.getAll(
+      userRef,
+      ...designIds.map((id) => db.collection(Collections.designs).doc(id)),
+      ...designIds.map((id) =>
+        userRef.collection(Collections.purchases).doc(id),
+      ),
+    );
+    const designSnaps = snaps.slice(0, designIds.length);
+    const owned = new Set(
+      snaps
+        .slice(designIds.length)
+        .filter((s) => s.exists)
+        .map((s) => s.id),
+    );
+    const items = designSnaps
+      .filter((s) => !owned.has(s.id))
+      .map((s) => toOrderItem(s.id, s.data()))
+      .filter((i): i is OrderItem => i !== null);
+
+    // ---- 3. Amounts (integer rupees) ----------------------------------------
     const amounts = computeOrderAmounts(
-      itemsSubtotal,
+      items.reduce((sum, i) => sum + i.price, 0),
       platform.platformFeePercent,
       platform.gstPercent,
     );
 
-    // ---- 4. Create the Razorpay order -------------------------------------
-    // Order amounts are integer RUPEES; Razorpay's API expects paise → ×100.
-    const razorpay = await buildRazorpayClient(platform);
-    let rzpOrder;
-    try {
-      rzpOrder = await razorpay.orders.create({
-        amount: amounts.totalAmount * 100, // rupees → paise
-        currency: "INR",
-        receipt: `sk_${uid.slice(0, 12)}_${Date.now()}`,
-        notes: { uid, itemCount: String(items.length) },
-      });
-    } catch (e: unknown) {
+    // ---- 4. Never charge something else than what was shown -----------------
+    const changed =
+      typeof expectedTotal === "number" &&
+      expectedTotal !== amounts.totalAmount;
+    if (items.length === 0 || changed) {
+      await db
+        .collection(Collections.carts)
+        .doc(uid)
+        .set({ items: repriceCart(cartItems, items), updatedAt: nowIso() });
+      if (items.length > 0) {
+        throw new HttpsError(
+          "failed-precondition",
+          "Prices or availability changed. Please review your cart.",
+          { reason: "price_changed", total: amounts.totalAmount },
+        );
+      }
+      if (settledOrderId || owned.size === designIds.length) {
+        throw new HttpsError(
+          "failed-precondition",
+          "You already own these designs.",
+          { reason: "already_owned" },
+        );
+      }
       throw new HttpsError(
-        "internal",
-        `Razorpay order creation failed: ${(e as Error).message}`,
+        "failed-precondition",
+        "These designs are no longer available.",
+        { reason: "items_unavailable" },
       );
     }
-    const razorpayOrderId = rzpOrder.id;
 
-    // ---- 5. Write orders/{razorpayOrderId} 'created' (frozen snapshot) -----
-    const buyerName = (auth.token.name as string | undefined) ?? "";
-    const buyerEmail = (auth.token.email as string | undefined) ?? "";
-
+    // ---- 5. Create the order ------------------------------------------------
+    const profile = userSnap.data() ?? {};
     const orderDoc: OrderDoc = {
       userId: uid,
-      buyerName,
-      buyerEmail,
+      // Email and phone accounts have no name in their token.
+      buyerName:
+        (auth.token.name as string | undefined) ||
+        (profile.name as string | undefined) ||
+        "",
+      buyerEmail:
+        (auth.token.email as string | undefined) ||
+        (profile.email as string | undefined) ||
+        "",
       items,
       itemsSubtotal: amounts.itemsSubtotal,
       platformFee: amounts.platformFee,
@@ -150,26 +214,54 @@ export const createRazorpayOrder = onCall(
       platformFeePercent: platform.platformFeePercent,
       gstPercent: platform.gstPercent,
       currency: "INR",
+      paymentMode,
       status: OrderStatus.created,
       createdAt: nowIso(),
     };
 
+    // Every design in the cart is free: no payment needed.
+    if (amounts.totalAmount <= 0) {
+      const ref = db
+        .collection(Collections.orders)
+        .doc(`free_${db.collection(Collections.orders).doc().id}`);
+      await ref.set(orderDoc);
+      await finalizeOrder(ref.id, "", platform.invoicePrefix);
+      return { completed: true, orderDocId: ref.id };
+    }
+
+    const amountPaise = amounts.totalAmount * 100;
+    let razorpayOrderId: string;
+    try {
+      const rzpOrder = await razorpay.orders.create({
+        amount: amountPaise,
+        currency: "INR",
+        receipt: `sk_${uid.slice(0, 12)}_${Date.now()}`,
+        // Without capture Razorpay returns the money; don't depend on the
+        // dashboard's own capture setting.
+        payment_capture: true,
+        notes: { uid, itemCount: String(items.length) },
+      });
+      razorpayOrderId = rzpOrder.id;
+    } catch (e: unknown) {
+      logger.error(
+        `createRazorpayOrder: Razorpay refused: ${razorpayErrorMessage(e)}`,
+      );
+      throw new HttpsError(
+        "unavailable",
+        "Could not start the payment. Please try again.",
+        { reason: "gateway_unavailable" },
+      );
+    }
     await db.collection(Collections.orders).doc(razorpayOrderId).set(orderDoc);
 
-    // ---- 6. Response (publishable keyId only — secret stays server-side) ---
+    // Publishable keyId only — the secret stays server-side.
     return {
       razorpayOrderId,
-      amount: amounts.totalAmount * 100, // rupees → paise (for the Razorpay sheet)
+      amount: amountPaise,
       currency: "INR",
       keyId: platform.keyId,
       orderDocId: razorpayOrderId,
-      // Authoritative breakdown for the client to render.
-      breakdown: {
-        itemsSubtotal: amounts.itemsSubtotal,
-        platformFee: amounts.platformFee,
-        gstAmount: amounts.gstAmount,
-        totalAmount: amounts.totalAmount,
-      },
+      breakdown: amounts,
       items,
     };
   },

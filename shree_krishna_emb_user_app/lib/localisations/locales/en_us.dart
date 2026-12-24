@@ -352,6 +352,8 @@ class EnUSStrings implements LocaleStrings {
   @override
   String get myPurchases => 'My Purchases';
   @override
+  String get pressBackAgainToExit => 'Press back again to exit';
+  @override
   String get all => 'All';
   @override
   String get open => 'Open';
@@ -477,6 +479,20 @@ class EnUSStrings implements LocaleStrings {
   String get paymentCancelled => 'Payment cancelled';
   @override
   String get paymentFailed => 'Payment failed. Please try again.';
+  @override
+  String get paymentPending =>
+      'Payment received. We are confirming it, please do not pay again. Your designs will appear here shortly.';
+  @override
+  String get paymentPriceChanged =>
+      'Prices or availability changed. Please review your cart and try again.';
+  @override
+  String get paymentAlreadyOwned => 'You already own these designs.';
+  @override
+  String get paymentItemsUnavailable =>
+      'These designs are no longer available.';
+  @override
+  String get paymentNotConfigured =>
+      'Payments are not available right now. Please contact support.';
   @override
   String get getForFree => 'Get for Free';
   @override
@@ -608,7 +624,9 @@ class EnUSStrings implements LocaleStrings {
   @override
   String get invoiceNumber => 'Invoice No.';
   @override
-  String get paymentId => 'Payment ID';
+  String get orderId => 'Order ID';
+  @override
+  String get transactionId => 'Transaction ID';
   @override
   String get orderItems => 'Items';
   @override
@@ -649,4 +667,71 @@ class EnUSStrings implements LocaleStrings {
   // ========== Generic feedback (D6) ==========
   @override
   String get somethingWentWrong => 'Something went wrong. Please try again.';
+
+  // ========== Support, consent & account deletion ==========
+  @override
+  String get contactUsMessage =>
+      'Have a question about the app or an order? Message us and we will help you.';
+  @override
+  String get emailSupport => 'Email Support';
+  @override
+  String get account => 'Account';
+  @override
+  String get deleteAccount => 'Delete Account';
+  @override
+  String get deleteAccountMessage =>
+      'This permanently deletes your profile, purchases, cart, favourites and reviews. You will not be able to download your designs again. We keep order and invoice records where the law requires it. This cannot be undone.';
+  @override
+  String get accountDeleted => 'Your account has been deleted';
+  @override
+  String get consentPrefix => 'By continuing, you agree to our ';
+  @override
+  String get consentAnd => ' and ';
+  @override
+  String get consentSuffix => '.';
+  @override
+  String get aboutUsMessage =>
+      'We sell digital embroidery designs for embroidery machines. Browse designs in the app, buy the ones you like, and download the files from My Purchases.';
+  @override
+  String get businessNameLabel => 'Business Name';
+  @override
+  String get businessAddressLabel => 'Address';
+
+  // ---- Design downloads ----
+  @override
+  String downloadAllFiles(int count) =>
+      count == 1 ? 'Download file' : 'Download all $count files';
+  @override
+  String downloadingFile(int current, int total, int percent) =>
+      'Downloading file $current of $total · $percent%';
+  @override
+  String downloadingDesign(String name) => 'Downloading $name';
+  @override
+  String get downloadComplete => 'Download complete';
+  @override
+  String downloadCompleteBody(String name) =>
+      '$name is saved. Tap to open the folder.';
+  @override
+  String downloadSavedTo(String folder) => 'Saved in Downloads/$folder';
+  @override
+  String get openFolder => 'Open Folder';
+  @override
+  String get downloadFailed =>
+      'Download failed. Check your internet and try again.';
+  @override
+  String get downloadSaveFailed =>
+      'Could not save the files. Check storage permission and free space.';
+  @override
+  String get downloadAlreadyRunning =>
+      'Please wait for the current download to finish';
+  @override
+  String get downloadsChannel => 'Design downloads';
+  @override
+  String get downloadNotOwned => 'Buy this design to download its files.';
+  @override
+  String get downloadContinuesHint =>
+      'You can close the app. The download will continue.';
+  @override
+  String get downloadKeepAppOpen =>
+      'Please stay on the app until your design finishes downloading.';
 }

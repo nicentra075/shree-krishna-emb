@@ -615,7 +615,7 @@ class HiINStrings implements LocaleStrings {
   @override
   String get statusRefunded => 'रिफंड किया गया';
   @override
-  String get paymentId => 'भुगतान आईडी';
+  String get paymentId => 'लेनदेन आईडी';
   @override
   String get invoice => 'चालान';
   @override
@@ -780,6 +780,14 @@ class HiINStrings implements LocaleStrings {
   @override
   String get razorpaySecretSaved => 'सीक्रेट की सुरक्षित रूप से सेव हो गई';
   @override
+  String get razorpayTestKeyInvalid =>
+      'टेस्ट कुंजी आईडी rzp_test_ से शुरू होनी चाहिए';
+  @override
+  String get razorpayLiveKeyInvalid =>
+      'लाइव कुंजी आईडी rzp_live_ से शुरू होनी चाहिए';
+  @override
+  String get razorpaySecretRequired => 'इस कुंजी आईडी का Key Secret दर्ज करें';
+  @override
   String get feeValidationError => '0 और 100 के बीच मान दर्ज करें';
   @override
   String get settingsTabGeneral => 'सामान्य';
@@ -897,4 +905,40 @@ class HiINStrings implements LocaleStrings {
   String get adminNotificationsTitle => 'सूचनाएं';
   @override
   String get viewMore => 'और देखें';
+
+  // ---- Design form ----
+  @override
+  String get basicDetails => 'मूल जानकारी';
+  @override
+  String get collectionAndStatus => 'संग्रह और स्थिति';
+  @override
+  String get pricingSection => 'मूल्य';
+  @override
+  String get designSpecifications => 'डिज़ाइन विवरण';
+  @override
+  String get designFilesHelp =>
+      'अपने फ़ॉर्मेट चुनें, फिर जितनी चाहें उतनी फ़ाइलें जोड़ें। खरीदार सभी फ़ाइलें एक साथ डाउनलोड करते हैं।';
+  @override
+  String get addDesignFiles => 'फ़ाइलें जोड़ें';
+  @override
+  String filesCount(int count) => '$count फ़ाइलें';
+  @override
+  String removeFormatMessage(String format, int count) =>
+      'इससे इस डिज़ाइन से $format की ${filesCount(count)} हट जाएँगी।';
+  @override
+  String get designNameHint => 'जैसे: ज़रखान टॉप';
+  @override
+  String get designCodeAuto => 'सेव करने पर अपने आप बनेगा';
+  @override
+  String get needleCountHint => 'जैसे: 9 नीडल';
+  @override
+  String get descriptionHint => 'खरीदारों के लिए डिज़ाइन का विवरण लिखें';
+  @override
+  String get priceRequired => 'मूल्य दर्ज करें या मुफ़्त डिज़ाइन चालू करें';
+  @override
+  String get wholeNumberOnly => 'पूर्ण संख्या दर्ज करें';
+  @override
+  String get discountTooHigh => 'मूल्य से कम होना चाहिए';
+  @override
+  String get checkHighlightedFields => 'कृपया हाइलाइट किए गए फ़ील्ड जाँचें';
 }

@@ -7,7 +7,9 @@ import 'package:shree_krishna_emb/domain/services/checkout_service.dart';
 /// Selects the right [CheckoutService] at runtime from the platform config.
 ///
 /// - live mode (`paymentTestMode == false`)              → [ServerRazorpayCheckout]
-/// - test mode + a `rzp_test_` key configured            → [RazorpayTestCheckout]
+/// - test mode + `rzp_test_` key + test secret saved      → [ServerRazorpayCheckout]
+///   (same code as live, so a passing test proves the live flow)
+/// - test mode + `rzp_test_` key only                     → [RazorpayTestCheckout]
 /// - test mode + no/invalid (non-test) key               → [MockCheckout]
 ///
 /// SAFETY: Razorpay decides real-vs-test purely from the key prefix, not our
@@ -24,6 +26,7 @@ class CheckoutServiceFactory {
   CheckoutService create({
     required bool paymentTestMode,
     required String razorpayKeyId,
+    required bool useServerInTestMode,
     required String businessName,
   }) {
     if (!paymentTestMode) {
@@ -31,6 +34,9 @@ class CheckoutServiceFactory {
     }
     final key = razorpayKeyId.trim();
     if (key.startsWith('rzp_test_')) {
+      if (useServerInTestMode) {
+        return ServerRazorpayCheckout(businessName: businessName);
+      }
       return RazorpayTestCheckout(
         orderWriter: orderWriter,
         keyId: key,

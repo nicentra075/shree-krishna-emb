@@ -21,6 +21,8 @@ class RecentlyViewedStore {
     }
   }
 
+  Future<void> clear() => _box.delete(_key);
+
   Future<void> add(String id) async {
     final ids = getIds().where((e) => e != id).toList()..insert(0, id);
     final capped = ids.take(_cap).toList();

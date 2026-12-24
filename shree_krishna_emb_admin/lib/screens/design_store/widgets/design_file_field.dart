@@ -6,17 +6,19 @@ import 'package:shree_krishna_emb_admin/domain/entities/design.dart';
 import 'package:shree_krishna_emb_admin/domain/repositories/design_file_repository.dart';
 import 'package:shree_krishna_emb_admin/l10n/app_localization.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/widgets/design_file_library_dialog.dart';
+import 'package:shree_krishna_emb_admin/screens/design_store/widgets/form_section.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/widgets/upload_zone_dialog.dart';
 import 'package:shree_krishna_emb_admin/theme/app_theme.dart';
 
-/// Opens a chooser to attach a design source file to a [format] slot — either
-/// by uploading from the device or picking from the Design File Library — and
-/// returns the resulting [DesignFileRef] (or null if cancelled).
-Future<DesignFileRef?> showDesignFileChooser(
+/// Opens a chooser to attach design source files to a [format] — by uploading
+/// from the device or picking from the Design File Library. Returns the chosen
+/// files (or null if cancelled). A file whose extension is another known format
+/// is tagged with that format instead.
+Future<List<DesignFileRef>?> showDesignFileChooser(
   BuildContext context, {
   required String format,
 }) {
-  return showDialog<DesignFileRef>(
+  return showDialog<List<DesignFileRef>>(
     context: context,
     builder: (_) => _DesignFileChooser(format: format),
   );
@@ -32,58 +34,79 @@ class _DesignFileChooser extends StatefulWidget {
 
 class _DesignFileChooserState extends State<_DesignFileChooser> {
   bool _uploading = false;
+  int _index = 0;
+  int _total = 0;
   double _progress = 0;
 
   Future<void> _upload() async {
-    final files = await showFileUploadSheet(context, multiple: false);
+    final files = await showFileUploadSheet(context);
     if (files == null || files.isEmpty || !mounted) return;
     setState(() {
       _uploading = true;
-      _progress = 0;
+      _total = files.length;
     });
     final repo = GetIt.instance<DesignFileRepository>();
-    final f = files.first;
-    final bytes = await f.readAsBytes();
-    final res = await repo.uploadOne(
-      bytes: bytes,
-      filename: f.name,
-      timestamp: DateTime.now().millisecondsSinceEpoch,
-      format: widget.format,
-      onProgress: (p) {
-        if (mounted) setState(() => _progress = p);
-      },
-    );
-    if (!mounted) return;
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final added = <DesignFileRef>[];
+    String? error;
+    for (var i = 0; i < files.length; i++) {
+      setState(() {
+        _index = i;
+        _progress = 0;
+      });
+      final f = files[i];
+      final format = designFormatFromName(f.name) ?? widget.format;
+      try {
+        final res = await repo.uploadOne(
+          bytes: await f.readAsBytes(),
+          filename: f.name,
+          timestamp: timestamp,
+          format: format,
+          seed: i,
+          onProgress: (p) {
+            if (mounted) setState(() => _progress = p);
+          },
+        );
+        res.fold(
+          (fail) => error ??= '${f.name}: ${fail.message}',
+          (a) => added.add(
+            DesignFileRef(
+              format: format,
+              name: a.name,
+              url: a.url,
+              path: a.path,
+              sizeBytes: a.sizeBytes,
+            ),
+          ),
+        );
+      } catch (e) {
+        error ??= '${f.name}: $e';
+      }
+      if (!mounted) return;
+    }
     setState(() => _uploading = false);
-    res.fold(
-      (fail) => ResponsiveSnackbar.showError(fail.message, context),
-      (asset) => Navigator.pop(
-        context,
-        DesignFileRef(
-          format: widget.format,
-          name: asset.name,
-          url: asset.url,
-          path: asset.path,
-          sizeBytes: asset.sizeBytes,
-        ),
-      ),
-    );
+    if (error != null) ResponsiveSnackbar.showError(error!, context);
+    // Keep whatever uploaded, even when one file failed.
+    if (added.isNotEmpty) Navigator.pop(context, added);
   }
 
   Future<void> _fromLibrary() async {
-    final chosen = await showDesignFileLibrary(context, pickMode: true);
-    if (chosen == null || chosen.isEmpty || !mounted) return;
-    final a = chosen.first;
-    Navigator.pop(
+    final chosen = await showDesignFileLibrary(
       context,
-      DesignFileRef(
-        format: widget.format,
-        name: a.name,
-        url: a.url,
-        path: a.path,
-        sizeBytes: a.sizeBytes,
-      ),
+      pickMode: true,
+      multiSelect: true,
     );
+    if (chosen == null || chosen.isEmpty || !mounted) return;
+    Navigator.pop(context, [
+      for (final a in chosen)
+        DesignFileRef(
+          format: designFormatFromName(a.name) ?? widget.format,
+          name: a.name,
+          url: a.url,
+          path: a.path,
+          sizeBytes: a.sizeBytes,
+        ),
+    ]);
   }
 
   @override
@@ -91,70 +114,82 @@ class _DesignFileChooserState extends State<_DesignFileChooser> {
     final strings = AppLocalization.strings;
     final colorScheme = Theme.of(context).colorScheme;
 
-    return AlertDialog(
-      backgroundColor: colorScheme.surface,
-      title: Text(
-        '${strings.addDesignFile} · ${widget.format}',
-        style: AppTextStyles.headlineMedium(
-          color: AppTheme.primaryDark,
-          fontWeight: FontWeight.w700,
+    // Leaving mid-upload would lose the files, so wait for it to finish.
+    return PopScope(
+      canPop: !_uploading,
+      child: AlertDialog(
+        backgroundColor: colorScheme.surface,
+        title: Text(
+          '${strings.addDesignFiles} · ${widget.format}',
+          style: AppTextStyles.headlineMedium(
+            color: AppTheme.primaryDark,
+            fontWeight: FontWeight.w700,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      content: SizedBox(
-        width: 360,
-        child: _uploading
-            ? Padding(
-                padding: const EdgeInsets.symmetric(vertical: 28),
-                child: Column(
+        content: SizedBox(
+          width: 360,
+          child: _uploading
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 28),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        strings.uploadingBatch(
+                          _index + 1,
+                          _total,
+                          (_progress * 100).round(),
+                        ),
+                        style: AppTextStyles.bodyMedium(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 12),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: _progress,
+                          minHeight: 6,
+                          backgroundColor: colorScheme.surfaceContainerHighest,
+                          color: AppTheme.primaryDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      strings.uploadingPercent((_progress * 100).round()),
-                      style: AppTextStyles.bodyMedium(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    _option(
+                      icon: Icons.upload_outlined,
+                      label: strings.uploadFromDevice,
+                      onTap: _upload,
+                      colorScheme: colorScheme,
                     ),
-                    const SizedBox(height: 12),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: _progress,
-                        minHeight: 6,
-                        backgroundColor: colorScheme.surfaceContainerHighest,
-                        color: AppTheme.primaryDark,
-                      ),
+                    _option(
+                      icon: Icons.folder_copy_outlined,
+                      label: strings.chooseFromLibrary,
+                      onTap: _fromLibrary,
+                      colorScheme: colorScheme,
                     ),
                   ],
                 ),
-              )
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _option(
-                    icon: Icons.upload_outlined,
-                    label: strings.uploadFromDevice,
-                    onTap: _upload,
-                    colorScheme: colorScheme,
-                  ),
-                  _option(
-                    icon: Icons.folder_copy_outlined,
-                    label: strings.chooseFromLibrary,
-                    onTap: _fromLibrary,
-                    colorScheme: colorScheme,
-                  ),
-                ],
-              ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(strings.cancel),
         ),
-      ],
+        actions: [
+          TextButton(
+            onPressed: _uploading ? null : () => Navigator.pop(context),
+            child: Text(
+              strings.cancel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -178,8 +213,8 @@ class _DesignFileChooserState extends State<_DesignFileChooser> {
   }
 }
 
-/// Multi-select of design formats (DST/EMB/DHE) with a downloadable source-file
-/// slot per selected format. Deselecting a format also drops its attached file.
+/// Multi-select of design formats (DST/EMB/DHE), each holding any number of
+/// downloadable source files. Deselecting a format also drops its files.
 class DesignFilesField extends StatelessWidget {
   final List<String> formats;
   final List<DesignFileRef> files;
@@ -194,39 +229,145 @@ class DesignFilesField extends StatelessWidget {
     required this.onFilesChanged,
   });
 
-  DesignFileRef? _fileFor(String format) {
-    for (final f in files) {
-      if (f.format == format) return f;
+  List<DesignFileRef> _filesFor(String format) =>
+      files.where((f) => f.format == format).toList();
+
+  Future<void> _addFiles(BuildContext context, String format) async {
+    final added = await showDesignFileChooser(context, format: format);
+    if (added == null || !context.mounted) return;
+    final keys = files.map((f) => f.key).toSet();
+    // Set.add skips a library file that is already attached.
+    final next = [...files, ...added.where((f) => keys.add(f.key))];
+    onFilesChanged(next);
+    final used = next.map((f) => f.format).toSet();
+    onFormatsChanged([
+      for (final f in kDesignFormats)
+        if (formats.contains(f) || used.contains(f)) f,
+    ]);
+  }
+
+  Future<void> _toggle(BuildContext context, String format, bool on) async {
+    if (on) {
+      onFormatsChanged([
+        for (final f in kDesignFormats)
+          if (f == format || formats.contains(f)) f,
+      ]);
+      return;
     }
-    return null;
+    final count = _filesFor(format).length;
+    if (count > 0 && !await _confirmRemove(context, format, count)) return;
+    onFilesChanged(files.where((f) => f.format != format).toList());
+    onFormatsChanged(formats.where((f) => f != format).toList());
+  }
+
+  Future<bool> _confirmRemove(
+    BuildContext context,
+    String format,
+    int count,
+  ) async {
+    final strings = AppLocalization.strings;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        content: Text(
+          strings.removeFormatMessage(format, count),
+          maxLines: 4,
+          overflow: TextOverflow.ellipsis,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(
+              strings.cancel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              strings.delete,
+              style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+    return ok ?? false;
   }
 
   @override
   Widget build(BuildContext context) {
-    final strings = AppLocalization.strings;
     final colorScheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final fmt in kDesignFormats)
+              _chip(context, fmt, formats.contains(fmt), colorScheme),
+          ],
+        ),
+        for (final fmt in formats) ...[
+          const SizedBox(height: 12),
+          _formatBox(context, fmt, colorScheme),
+        ],
+      ],
+    );
+  }
 
+  Widget _chip(
+    BuildContext context,
+    String fmt,
+    bool selected,
+    ColorScheme colorScheme,
+  ) {
+    return FilterChip(
+      label: Text(
+        fmt,
+        style: AppTextStyles.labelMedium(
+          color: selected ? AppTheme.primaryDark : colorScheme.onSurface,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      selected: selected,
+      showCheckmark: true,
+      checkmarkColor: AppTheme.primaryDark,
+      backgroundColor: colorScheme.surface,
+      selectedColor: AppTheme.primaryDark.withValues(alpha: 0.14),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      side: BorderSide(
+        color: selected ? AppTheme.primaryDark : fieldBorderColor(context),
+        width: selected ? 1.4 : 1,
+      ),
+      onSelected: (on) => _toggle(context, fmt, on),
+    );
+  }
+
+  Widget _formatBox(BuildContext context, String fmt, ColorScheme colorScheme) {
+    final strings = AppLocalization.strings;
+    final items = _filesFor(fmt);
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colorScheme.outline.withValues(alpha: 0.25)),
+        color: colorScheme.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: fieldBorderColor(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(
-                Icons.layers_outlined,
-                size: 18,
-                color: AppTheme.primaryDark,
-              ),
-              const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  strings.designFormat,
+                  '$fmt · ${strings.filesCount(items.length)}',
                   style: AppTextStyles.labelMedium(
                     color: colorScheme.onSurface,
                     fontWeight: FontWeight.w700,
@@ -235,178 +376,50 @@ class DesignFilesField extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              const SizedBox(width: 8),
+              AppButton(
+                label: strings.addDesignFiles,
+                leadingIcon: Icons.attach_file,
+                size: AppButtonSize.small,
+                onPressed: () => _addFiles(context, fmt),
+              ),
             ],
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: kDesignFormats.map((fmt) {
-              final selected = formats.contains(fmt);
-              return FilterChip(
-                label: Text(
-                  fmt,
-                  style: AppTextStyles.labelMedium(
-                    color: selected
-                        ? AppTheme.primaryDark
-                        : colorScheme.onSurface,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                selected: selected,
-                showCheckmark: true,
-                checkmarkColor: AppTheme.primaryDark,
-                backgroundColor: colorScheme.surface,
-                selectedColor: AppTheme.primaryDark.withValues(alpha: 0.14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                side: BorderSide(
-                  color: selected
-                      ? AppTheme.primaryDark
-                      : colorScheme.outline.withValues(alpha: 0.4),
-                  width: selected ? 1.4 : 1,
-                ),
-                onSelected: (sel) {
-                  final next = [...formats];
-                  if (sel) {
-                    if (!next.contains(fmt)) next.add(fmt);
-                  } else {
-                    next.remove(fmt);
-                    // Drop the file attached to the de-selected format.
-                    onFilesChanged(
-                      files.where((f) => f.format != fmt).toList(),
-                    );
-                  }
-                  onFormatsChanged(next);
-                },
-              );
-            }).toList(),
-          ),
-          if (formats.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Divider(
-              height: 1,
-              color: colorScheme.outline.withValues(alpha: 0.2),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              strings.designFiles,
-              style: AppTextStyles.labelMedium(
-                color: colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 8),
-            for (final fmt in formats)
-              _slot(context, fmt, strings, colorScheme),
-          ],
+          for (final file in items) _fileRow(context, file, colorScheme),
         ],
       ),
     );
   }
 
-  Widget _slot(
+  Widget _fileRow(
     BuildContext context,
-    String fmt,
-    dynamic strings,
+    DesignFileRef file,
     ColorScheme colorScheme,
   ) {
-    final file = _fileFor(fmt);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(top: 8),
       child: Row(
         children: [
-          Container(
-            width: 52,
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            decoration: BoxDecoration(
-              color: AppTheme.primaryDark.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            alignment: Alignment.center,
+          Icon(
+            Icons.insert_drive_file_outlined,
+            size: 18,
+            color: AppTheme.primaryDark,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
             child: Text(
-              fmt,
-              style: AppTextStyles.labelSmall(
-                color: AppTheme.primaryDark,
-                fontWeight: FontWeight.w700,
-              ),
+              file.name,
+              style: AppTextStyles.bodyMedium(color: colorScheme.onSurface),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: file == null
-                ? Align(
-                    alignment: Alignment.centerLeft,
-                    child: AppButton(
-                      label: strings.addDesignFile,
-                      leadingIcon: Icons.attach_file,
-                      size: AppButtonSize.small,
-                      onPressed: () async {
-                        final ref = await showDesignFileChooser(
-                          context,
-                          format: fmt,
-                        );
-                        if (ref != null) {
-                          final next =
-                              files.where((f) => f.format != fmt).toList()
-                                ..add(ref);
-                          onFilesChanged(next);
-                        }
-                      },
-                    ),
-                  )
-                : Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: colorScheme.outline.withValues(alpha: 0.3),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.insert_drive_file_outlined,
-                          size: 18,
-                          color: AppTheme.primaryDark,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            file.name,
-                            style: AppTextStyles.bodySmall(
-                              color: colorScheme.onSurface,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: strings.delete,
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(
-                            Icons.close,
-                            size: 16,
-                            color: Color(0xFFFF6B6B),
-                          ),
-                          onPressed: () => onFilesChanged(
-                            files.where((f) => f.format != fmt).toList(),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+          IconButton(
+            tooltip: AppLocalization.strings.delete,
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Icons.close, size: 18, color: colorScheme.error),
+            onPressed: () =>
+                onFilesChanged(files.where((f) => f != file).toList()),
           ),
         ],
       ),

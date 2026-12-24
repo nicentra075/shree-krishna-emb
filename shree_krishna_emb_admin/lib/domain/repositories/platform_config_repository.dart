@@ -27,6 +27,7 @@ abstract class PlatformConfigRepository {
   /// (encrypted server-side via Cloud Function).
   Future<Either<Failure, void>> setRazorpaySecret({
     required String mode,
+    required String keyId,
     required String secret,
   });
 }

@@ -38,7 +38,8 @@ class OrdersRepositoryImpl implements OrdersRepository {
       result = result.where((o) => !o.createdAt.isAfter(end)).toList();
     }
     if (search != null && search.trim().isNotEmpty) {
-      final q = search.trim().toLowerCase();
+      // Order numbers are shown with a leading '#', which ids don't have.
+      final q = search.trim().toLowerCase().replaceFirst(RegExp('^#'), '');
       result = result.where((o) {
         return o.id.toLowerCase().contains(q) ||
             o.buyerName.toLowerCase().contains(q) ||

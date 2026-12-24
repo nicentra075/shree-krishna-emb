@@ -435,6 +435,7 @@ class _ReportsBody extends StatelessWidget {
     final csv = CsvExporter.build(
       [
         'Order ID',
+        'Test / Live',
         'Date',
         'Buyer',
         'Email',
@@ -449,6 +450,7 @@ class _ReportsBody extends StatelessWidget {
           .map(
             (li) => [
               li.orderId,
+              li.isTest ? 'Test' : 'Live',
               df.format(li.date),
               li.buyerName,
               li.buyerEmail,

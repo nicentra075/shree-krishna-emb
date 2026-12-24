@@ -64,10 +64,15 @@ class PlatformConfigRepositoryImpl implements PlatformConfigRepository {
   @override
   Future<Either<Failure, void>> setRazorpaySecret({
     required String mode,
+    required String keyId,
     required String secret,
   }) async {
     try {
-      await _dataSource.setRazorpaySecret(mode: mode, secret: secret);
+      await _dataSource.setRazorpaySecret(
+        mode: mode,
+        keyId: keyId,
+        secret: secret,
+      );
       return const Right(null);
     } on ServerException catch (e) {
       return Left(ServerFailure(e.message));

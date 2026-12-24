@@ -5,7 +5,7 @@
  * Golden values are asserted identically in core/test/money_test.dart and
  * src/test/amounts.test.ts. If one changes, BOTH must change.
  *
- * All amounts are int paise (INR minor units). Math.round and Dart's
+ * The unit is whatever goes in: order code passes integer RUPEES. Math.round and Dart's
  * .round() agree for all positive values.
  */
 export interface OrderAmounts {

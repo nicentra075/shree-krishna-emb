@@ -204,6 +204,7 @@ abstract class LocaleStrings {
   String get myWorkDashboard;
   String get myOrders;
   String get myPurchases;
+  String get pressBackAgainToExit;
   String get all;
   String get open;
   String get inProgress;
@@ -271,6 +272,11 @@ abstract class LocaleStrings {
   String get paymentSuccessMessage;
   String get paymentCancelled;
   String get paymentFailed;
+  String get paymentPending;
+  String get paymentPriceChanged;
+  String get paymentAlreadyOwned;
+  String get paymentItemsUnavailable;
+  String get paymentNotConfigured;
   String get getForFree;
   String get owned;
   String get purchaseToDownloadCta;
@@ -339,7 +345,8 @@ abstract class LocaleStrings {
   String get downloadInvoice;
   String get invoiceFailed;
   String get invoiceNumber;
-  String get paymentId;
+  String get orderId;
+  String get transactionId;
   String get orderItems;
   String get orderStatusPaid;
   String get orderStatusPending;
@@ -361,4 +368,34 @@ abstract class LocaleStrings {
 
   // ========== Generic feedback (D6) ==========
   String get somethingWentWrong;
+
+  // ========== Support, consent & account deletion ==========
+  String get contactUsMessage;
+  String get emailSupport;
+  String get account;
+  String get deleteAccount;
+  String get deleteAccountMessage;
+  String get accountDeleted;
+  String get consentPrefix;
+  String get consentAnd;
+  String get consentSuffix;
+  String get aboutUsMessage;
+  String get businessNameLabel;
+  String get businessAddressLabel;
+
+  // ---- Design downloads ----
+  String downloadAllFiles(int count);
+  String downloadingFile(int current, int total, int percent);
+  String downloadingDesign(String name);
+  String get downloadComplete;
+  String downloadCompleteBody(String name);
+  String downloadSavedTo(String folder);
+  String get openFolder;
+  String get downloadFailed;
+  String get downloadSaveFailed;
+  String get downloadAlreadyRunning;
+  String get downloadsChannel;
+  String get downloadNotOwned;
+  String get downloadContinuesHint;
+  String get downloadKeepAppOpen;
 }

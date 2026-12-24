@@ -89,7 +89,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          order.invoiceNumber ?? order.id,
+                          '${strings.orderId}: ${order.displayId}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.labelMedium(
@@ -127,10 +127,21 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       color: colorScheme.onSurfaceVariant,
                     ),
                   ),
+                  if ((order.invoiceNumber ?? '').isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      '${strings.invoiceNumber}: ${order.invoiceNumber}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.bodySmall(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                   if ((order.razorpayPaymentId ?? '').isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Text(
-                      '${strings.paymentId}: ${order.razorpayPaymentId}',
+                      '${strings.transactionId}: ${order.razorpayPaymentId}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.bodySmall(
@@ -193,7 +204,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      orderAmountInr(order, item.price),
+                      orderAmountInr(item.price),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.labelMedium(
@@ -217,23 +228,24 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 children: [
                   _totalRow(
                     strings.subtotal,
-                    orderAmountInr(order, order.itemsSubtotal),
+                    orderAmountInr(order.itemsSubtotal),
                     colorScheme,
                   ),
                   _totalRow(
                     '${strings.platformFee} (${order.platformFeePercent}%)',
-                    orderAmountInr(order, order.platformFee),
+                    orderAmountInr(order.platformFee),
                     colorScheme,
                   ),
-                  _totalRow(
-                    '${strings.gst} (${order.gstPercent}%)',
-                    orderAmountInr(order, order.gstAmount),
-                    colorScheme,
-                  ),
+                  if (order.gstAmount > 0)
+                    _totalRow(
+                      '${strings.gst} (${order.gstPercent}%)',
+                      orderAmountInr(order.gstAmount),
+                      colorScheme,
+                    ),
                   Divider(color: colorScheme.outlineVariant),
                   _totalRow(
                     strings.total,
-                    orderAmountInr(order, order.totalAmount),
+                    orderAmountInr(order.totalAmount),
                     colorScheme,
                     bold: true,
                   ),

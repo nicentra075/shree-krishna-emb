@@ -3,6 +3,7 @@ import 'package:shree_krishna_design_system/shree_krishna_design_system.dart';
 import 'package:shree_krishna_emb_admin/data/models/category_model.dart';
 import 'package:shree_krishna_emb_admin/data/models/collection_model.dart';
 import 'package:shree_krishna_emb_admin/l10n/app_localization.dart';
+import 'package:shree_krishna_emb_admin/screens/design_store/widgets/form_section.dart';
 
 /// Theme-aware dropdown for picking a collection. `includeAll` adds an
 /// "All Collections" option mapped to a null value (for filtering).
@@ -168,9 +169,7 @@ class _PickerBox extends StatelessWidget {
           decoration: BoxDecoration(
             color: colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: colorScheme.outline.withValues(alpha: 0.3),
-            ),
+            border: Border.all(color: fieldBorderColor(context)),
           ),
           alignment: Alignment.center,
           child: child,

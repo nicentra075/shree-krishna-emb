@@ -1,208 +1,211 @@
 /**
  * finalizeOrder — shared, idempotent order-completion core.
  *
- * Called by BOTH verifyRazorpayPayment (callable) and razorpayWebhook (HTTP).
- * It is the single source of truth for turning a `created` order into a `paid`
- * one. Safe to call multiple times for the same order (double-finalize guard):
- * the status transition `created → paid` happens inside a transaction and any
- * subsequent call short-circuits.
+ * Called by verifyRazorpayPayment, razorpayWebhook, the reconcile job and the
+ * free-design claim. It is the single place that turns an unpaid order into a
+ * `paid` one.
  *
- * All money is int paise. Invoice numbers are minted transactionally from
- * `counters/invoice_<year>` as `${invoicePrefix}-${year}-${seq5}`.
+ * EVERYTHING (status, invoice number, purchases, counters, cart) is written in
+ * ONE transaction: a crash can never leave an order `paid` without the buyer
+ * owning the designs, and concurrent calls can never finalize twice.
+ *
+ * Money on order docs is integer RUPEES (see createRazorpayOrder).
  */
-import { FieldValue, type Transaction } from "firebase-admin/firestore";
+import { FieldValue } from "firebase-admin/firestore";
+import { logger } from "firebase-functions/v2";
 
-import { Collections, OrderStatus, ActivityType } from "../config/constants";
+import { ActivityType, Collections, OrderStatus } from "../config/constants";
 import { db } from "../lib/firebase";
-import { nowIso, todayKey } from "../utils/dates";
 import { addActivity } from "../utils/activity";
-import type { OrderDoc, OrderItem } from "./types";
+import { nowIso, todayKey } from "../utils/dates";
+import type { CartDoc, OrderDoc } from "./types";
 
 export interface FinalizeResult {
-  /** true if THIS call performed the finalize; false if it was already paid. */
+  /** true if THIS call performed the finalize; false if it was already done. */
   finalized: boolean;
+  /** Order status after the call ('paid' unless it was since refunded). */
+  status: OrderDoc["status"];
   invoiceNumber: string;
   purchasedDesignIds: string[];
 }
 
-/**
- * Mints the next invoice number for the current (IST) year inside a running
- * transaction. Format: `${prefix}-${year}-00042`. seq resets when the year
- * rolls over (counter doc is per-year: `counters/invoice_<year>`).
- */
-function mintInvoiceNumber(
-  tx: Transaction,
-  prefix: string,
-  year: number,
-  counterRef: FirebaseFirestore.DocumentReference,
-  counterSnap: FirebaseFirestore.DocumentSnapshot,
-): string {
-  const current = (counterSnap.data()?.seq as number | undefined) ?? 0;
-  const next = current + 1;
-  tx.set(
-    counterRef,
-    { seq: next, year, updatedAt: nowIso() },
-    { merge: true },
-  );
-  const seq5 = String(next).padStart(5, "0");
-  return `${prefix}-${year}-${seq5}`;
+/** The order does not exist here, so retrying can never help. */
+export class OrderNotFoundError extends Error {
+  constructor(orderId: string) {
+    super(`Order ${orderId} not found`);
+  }
 }
 
 /**
- * @param razorpayOrderId  the order doc id (== Razorpay order id)
- * @param razorpayPaymentId the captured payment id
- * @param invoicePrefix    from config/platform (e.g. 'SKE')
+ * A `failed` order can still be paid: Razorpay reports every failed ATTEMPT,
+ * and the buyer may then pay the same order with another card or UPI app.
+ */
+export function canFinalize(status: OrderDoc["status"]): boolean {
+  return status === OrderStatus.created || status === OrderStatus.failed;
+}
+
+/**
+ * Test-key orders use their own invoice sequence, so they never leave holes in
+ * the real (GST) one.
+ */
+export function invoiceSequence(
+  prefix: string,
+  year: number,
+  isTest: boolean,
+): { counterId: string; format: (seq: number) => string } {
+  const head = isTest ? `TEST-${prefix}` : prefix;
+  return {
+    counterId: isTest ? `invoice_test_${year}` : `invoice_${year}`,
+    format: (seq) => `${head}-${year}-${String(seq).padStart(5, "0")}`,
+  };
+}
+
+/**
+ * @param orderId           the order doc id (== Razorpay order id)
+ * @param razorpayPaymentId captured payment id ('' for free orders)
+ * @param invoicePrefix     from config/platform (e.g. 'SKE')
  */
 export async function finalizeOrder(
-  razorpayOrderId: string,
+  orderId: string,
   razorpayPaymentId: string,
   invoicePrefix: string,
 ): Promise<FinalizeResult> {
-  const orderRef = db.collection(Collections.orders).doc(razorpayOrderId);
-
+  const orderRef = db.collection(Collections.orders).doc(orderId);
   // IST year drives invoice numbering (matches statsDaily IST day keys).
   const year = Number(todayKey().slice(0, 4));
-  const counterRef = db
-    .collection(Collections.counters)
-    .doc(`invoice_${year}`);
 
-  // ---- Phase 1: transactional status transition + invoice minting ----------
-  const txResult = await db.runTransaction(async (tx) => {
+  return db.runTransaction(async (tx): Promise<FinalizeResult> => {
+    // ---- Reads (a Firestore transaction needs all of them first) -----------
     const orderSnap = await tx.get(orderRef);
-    if (!orderSnap.exists) {
-      throw new Error(`Order ${razorpayOrderId} not found`);
-    }
+    if (!orderSnap.exists) throw new OrderNotFoundError(orderId);
     const order = orderSnap.data() as OrderDoc;
+    const purchasedDesignIds = order.items.map((i) => i.designId);
 
-    // Idempotency guard: already finalized → no-op, return existing values.
-    if (order.status !== OrderStatus.created) {
+    if (!canFinalize(order.status)) {
+      if (
+        order.razorpayPaymentId &&
+        razorpayPaymentId &&
+        order.razorpayPaymentId !== razorpayPaymentId
+      ) {
+        logger.error(
+          `Order ${orderId} was paid twice (${order.razorpayPaymentId}, ` +
+            `${razorpayPaymentId}). Refund one payment in Razorpay.`,
+        );
+      }
       return {
         finalized: false,
-        order,
+        status: order.status,
         invoiceNumber: order.invoiceNumber ?? "",
+        purchasedDesignIds,
       };
     }
 
-    const counterSnap = await tx.get(counterRef);
-    const invoiceNumber = mintInvoiceNumber(
-      tx,
+    const isFree = order.totalAmount <= 0;
+    const sequence = invoiceSequence(
       invoicePrefix,
       year,
+      order.paymentMode === "test",
+    );
+    const counterRef = db
+      .collection(Collections.counters)
+      .doc(sequence.counterId);
+    const userRef = db.collection(Collections.users).doc(order.userId);
+    const cartRef = db.collection(Collections.carts).doc(order.userId);
+    const [counterSnap, userSnap, cartSnap, ...designSnaps] = await tx.getAll(
       counterRef,
-      counterSnap,
+      userRef,
+      cartRef,
+      ...purchasedDesignIds.map((id) =>
+        db.collection(Collections.designs).doc(id),
+      ),
     );
 
+    // ---- Order -------------------------------------------------------------
+    // Free claims are not sales, so they take no invoice number.
+    let invoiceNumber = "";
+    if (!isFree) {
+      const seq = ((counterSnap.data()?.seq as number | undefined) ?? 0) + 1;
+      invoiceNumber = sequence.format(seq);
+      tx.set(counterRef, { seq, year, updatedAt: nowIso() }, { merge: true });
+    }
+
+    // D2 (designer role): which design authors earned what from this order.
+    // Missing/legacy designs fall back to authorId 'platform'.
+    const designs = new Map(designSnaps.map((s) => [s.id, s]));
+    const ownerTotals: Record<string, number> = {};
+    for (const item of order.items) {
+      const author =
+        (designs.get(item.designId)?.data()?.authorId as string | undefined) ??
+        "platform";
+      ownerTotals[author] = (ownerTotals[author] ?? 0) + item.price;
+    }
+
+    const paidAt = nowIso();
     tx.update(orderRef, {
       status: OrderStatus.paid,
-      razorpayPaymentId,
-      invoiceNumber,
-      paidAt: nowIso(),
+      ...(razorpayPaymentId ? { razorpayPaymentId } : {}),
+      ...(invoiceNumber ? { invoiceNumber } : {}),
+      paidAt,
+      ownerIds: Object.keys(ownerTotals),
+      ownerTotals,
     });
 
-    return { finalized: true, order, invoiceNumber };
-  });
+    // ---- Purchases + counters ------------------------------------------------
+    for (const item of order.items) {
+      tx.set(userRef.collection(Collections.purchases).doc(item.designId), {
+        designId: item.designId,
+        orderId,
+        title: item.title,
+        thumbUrl: item.thumbUrl,
+        fileFormat: item.fileFormat,
+        pricePaid: item.price,
+        purchasedAt: paidAt,
+      });
+      // Only existing docs: a merge-set would bring back a deleted design.
+      const design = designs.get(item.designId);
+      if (design?.exists) {
+        tx.update(design.ref, { salesCount: FieldValue.increment(1) });
+      }
+    }
+    if (userSnap.exists) {
+      tx.update(userRef, {
+        purchaseCount: FieldValue.increment(order.items.length),
+      });
+    }
 
-  const order = txResult.order;
-  const purchasedDesignIds = order.items.map((i) => i.designId);
+    // Order stats are owned by the onOrderWrite trigger, not written here.
 
-  // Already paid earlier — nothing more to write.
-  if (!txResult.finalized) {
+    // ---- Cart: drop what was bought, keep anything added meanwhile -----------
+    if (cartSnap.exists) {
+      const cartItems = (cartSnap.data() as CartDoc).items ?? [];
+      const left = cartItems.filter(
+        (i) => !purchasedDesignIds.includes(i.designId),
+      );
+      if (left.length === 0) {
+        tx.delete(cartRef);
+      } else if (left.length < cartItems.length) {
+        tx.update(cartRef, { items: left, updatedAt: paidAt });
+      }
+    }
+
+    addActivity(db, tx, {
+      type: ActivityType.orderPaid,
+      message: `Order ${orderId} ${isFree ? "claimed free" : "paid"} (${order.buyerName})`,
+      refId: orderId,
+      actorId: order.userId,
+      actorName: order.buyerName,
+      metadata: {
+        totalAmount: order.totalAmount,
+        invoiceNumber,
+        itemCount: order.items.length,
+      },
+    });
+
     return {
-      finalized: false,
-      invoiceNumber: txResult.invoiceNumber,
+      finalized: true,
+      status: OrderStatus.paid,
+      invoiceNumber,
       purchasedDesignIds,
     };
-  }
-
-  // ---- Phase 2: batched fan-out (purchases, denorm counters, cart clear) ----
-  const batch = db.batch();
-  const purchasedAt = nowIso();
-
-  // D2 (designer role): stamp the order with which design authors earned from
-  // it, so designers can query/read their own sales (rules + admin panel).
-  //  - ownerIds: authorId of every design in the order (deduped)
-  //  - ownerTotals: { authorId: sum of their items' prices } (int paise)
-  // Missing/legacy designs fall back to authorId 'platform'.
-  const ownerTotals: Record<string, number> = {};
-  const designSnaps = await db.getAll(
-    ...order.items.map((i: OrderItem) =>
-      db.collection(Collections.designs).doc(i.designId),
-    ),
-  );
-  const authorByDesign = new Map<string, string>();
-  for (const snap of designSnaps) {
-    const author = (snap.data()?.authorId as string | undefined) ?? "platform";
-    authorByDesign.set(snap.id, author);
-  }
-  for (const item of order.items as OrderItem[]) {
-    const author = authorByDesign.get(item.designId) ?? "platform";
-    ownerTotals[author] = (ownerTotals[author] ?? 0) + item.price;
-  }
-  batch.update(orderRef, {
-    ownerIds: Object.keys(ownerTotals),
-    ownerTotals,
   });
-
-  for (const item of order.items as OrderItem[]) {
-    // users/{uid}/purchases/{designId} — the keystone purchase index.
-    const purchaseRef = db
-      .collection(Collections.users)
-      .doc(order.userId)
-      .collection(Collections.purchases)
-      .doc(item.designId);
-    batch.set(purchaseRef, {
-      designId: item.designId,
-      orderId: razorpayOrderId,
-      title: item.title,
-      thumbUrl: item.thumbUrl,
-      fileFormat: item.fileFormat,
-      pricePaid: item.price, // int paise
-      purchasedAt,
-    });
-
-    // designs.salesCount++
-    const designRef = db.collection(Collections.designs).doc(item.designId);
-    batch.set(
-      designRef,
-      { salesCount: FieldValue.increment(1) },
-      { merge: true },
-    );
-  }
-
-  // users.purchaseCount++ (denorm for admin user list)
-  batch.set(
-    db.collection(Collections.users).doc(order.userId),
-    { purchaseCount: FieldValue.increment(order.items.length) },
-    { merge: true },
-  );
-
-  // NOTE: order-derived stats (stats/global, statsDaily revenue/fees/gst) are
-  // owned exclusively by the onOrderWrite trigger (aggregates/stats.ts), keyed
-  // off the created→paid status transition — so they are never double-counted
-  // even if finalizeOrder is retried or also runs via the webhook.
-
-  // Clear the cart — a paid cart can never resurrect.
-  batch.delete(db.collection(Collections.carts).doc(order.userId));
-
-  // activity: order_paid
-  addActivity(db, batch, {
-    type: ActivityType.orderPaid,
-    message: `Order ${razorpayOrderId} paid (${order.buyerName})`,
-    refId: razorpayOrderId,
-    actorId: order.userId,
-    actorName: order.buyerName,
-    metadata: {
-      totalAmount: order.totalAmount,
-      invoiceNumber: txResult.invoiceNumber,
-      itemCount: order.items.length,
-    },
-  });
-
-  await batch.commit();
-
-  return {
-    finalized: true,
-    invoiceNumber: txResult.invoiceNumber,
-    purchasedDesignIds,
-  };
 }

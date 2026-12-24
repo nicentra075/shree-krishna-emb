@@ -4,13 +4,14 @@
  * Input:  { orderId, reason }
  * Output: { success: true, refundId, status }
  *
- * Order must be 'paid'. Calls Razorpay full-order refund (amount in paise),
- * sets the order to 'refund_initiated' with a `refund` sub-object, DELETES the
- * order's users/{uid}/purchases/{designId} docs (revokes downloads immediately),
- * bumps stats.pendingRefunds, logs activity. Final 'refunded' transition is
- * driven by the webhook (refund.processed).
+ * The order is moved 'paid' → 'refund_initiated' BEFORE Razorpay is called, so a
+ * double click or a second admin can never refund twice, and a crash half-way is
+ * picked up by the reconcile job. If Razorpay refuses, the order goes back to
+ * 'paid'. Downloads are revoked once Razorpay accepts. The final 'refunded' step
+ * comes from the webhook (refund.processed) or the reconcile job.
  */
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { logger } from "firebase-functions/v2";
 
 import { ActivityType, Collections, OrderStatus } from "../config/constants";
 import {
@@ -21,9 +22,19 @@ import {
 } from "../config/secrets";
 import { assertAdmin } from "../lib/auth";
 import { db } from "../lib/firebase";
-import { buildRazorpayClient, loadPlatformConfig } from "../lib/razorpay";
+import {
+  buildRazorpayClient,
+  loadPlatformConfig,
+  razorpayErrorMessage,
+} from "../lib/razorpay";
 import { nowIso } from "../utils/dates";
 import { addActivity } from "../utils/activity";
+import {
+  completeRefund,
+  findRefund,
+  revertRefund,
+  revokePurchases,
+} from "./refundCore";
 import type { OrderDoc, OrderRefund } from "./types";
 
 interface RefundInput {
@@ -50,74 +61,97 @@ export const initiateRefund = onCall(
     }
     const refundReason = reason ?? "Refund initiated by admin";
 
-    // ---- Load + validate the order ----------------------------------------
+    // ---- Claim the order: paid → refund_initiated --------------------------
     const orderRef = db.collection(Collections.orders).doc(orderId);
-    const orderSnap = await orderRef.get();
-    if (!orderSnap.exists) {
-      throw new HttpsError("not-found", "Order not found.");
-    }
-    const order = orderSnap.data() as OrderDoc;
-    if (order.status !== OrderStatus.paid) {
-      throw new HttpsError(
-        "failed-precondition",
-        `Only paid orders can be refunded (current status: ${order.status}).`,
+    const order = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(orderRef);
+      if (!snap.exists) {
+        throw new HttpsError("not-found", "Order not found.");
+      }
+      const o = snap.data() as OrderDoc;
+      if (o.status !== OrderStatus.paid) {
+        throw new HttpsError(
+          "failed-precondition",
+          `Only paid orders can be refunded (current status: ${o.status}).`,
+        );
+      }
+      // Demo and free orders never moved real money through a Razorpay order.
+      if (!o.razorpayPaymentId || !orderId.startsWith("order_")) {
+        throw new HttpsError(
+          "failed-precondition",
+          "Order has no captured payment to refund.",
+        );
+      }
+      const refund: OrderRefund = {
+        refundId: "",
+        amount: o.totalAmount,
+        reason: refundReason,
+        initiatedBy: auth.uid,
+        initiatedAt: nowIso(),
+        status: OrderStatus.refundInitiated,
+      };
+      tx.update(orderRef, { status: OrderStatus.refundInitiated, refund });
+      return o;
+    });
+    const paymentId = order.razorpayPaymentId!;
+
+    // ---- Razorpay refund (amount in paise — full order) --------------------
+    let razorpay;
+    try {
+      razorpay = await buildRazorpayClient(
+        await loadPlatformConfig(order.paymentMode),
       );
-    }
-    if (!order.razorpayPaymentId) {
-      throw new HttpsError(
-        "failed-precondition",
-        "Order has no captured payment to refund.",
-      );
+    } catch (e: unknown) {
+      await revertRefund(orderId);
+      throw new HttpsError("failed-precondition", (e as Error).message);
     }
 
-    // ---- Razorpay refund (amount in paise — full order) -------------------
-    const platform = await loadPlatformConfig();
-    const razorpay = await buildRazorpayClient(platform);
-    let refund;
+    let refund: { id: string; status: string; amountPaise: number };
     try {
-      refund = await razorpay.payments.refund(order.razorpayPaymentId, {
+      const created = await razorpay.payments.refund(paymentId, {
         amount: order.totalAmount * 100, // rupees → paise
         speed: "normal",
         notes: { reason: refundReason, orderId, initiatedBy: auth.uid },
       });
+      refund = {
+        id: created.id,
+        status: created.status,
+        amountPaise: order.totalAmount * 100,
+      };
     } catch (e: unknown) {
-      throw new HttpsError(
-        "internal",
-        `Razorpay refund failed: ${(e as Error).message}`,
-      );
+      const message = razorpayErrorMessage(e);
+      logger.error(`initiateRefund: ${orderId}: ${message}`);
+      // The answer may have been lost, or the refund made in the dashboard:
+      // ask Razorpay before telling the admin that nothing happened.
+      let existing;
+      try {
+        existing = await findRefund(razorpay, paymentId);
+      } catch {
+        throw new HttpsError(
+          "unavailable",
+          "Razorpay could not be reached. The refund status will be checked " +
+            "again automatically within an hour.",
+        );
+      }
+      const isFull =
+        existing !== null &&
+        existing.status !== "failed" &&
+        existing.amountPaise >= order.totalAmount * 100;
+      if (!existing || !isFull) {
+        await revertRefund(orderId);
+        throw new HttpsError(
+          "failed-precondition",
+          `Razorpay refund failed: ${message}`,
+        );
+      }
+      refund = existing;
     }
 
-    // ---- Mark order refund_initiated + revoke downloads -------------------
-    const initiatedAt = nowIso();
-    const refundObj: OrderRefund = {
-      refundId: refund.id,
-      amount: order.totalAmount,
-      reason: refundReason,
-      initiatedBy: auth.uid,
-      initiatedAt,
-      status: OrderStatus.refundInitiated,
-    };
-
+    // ---- Record it + revoke downloads --------------------------------------
+    // Only the id: the webhook may already have moved the order to 'refunded'.
     const batch = db.batch();
-    batch.update(orderRef, {
-      status: OrderStatus.refundInitiated,
-      refund: refundObj,
-    });
-
-    // Delete the order's purchase docs → download rights revoked immediately.
-    for (const item of order.items) {
-      const purchaseRef = db
-        .collection(Collections.users)
-        .doc(order.userId)
-        .collection(Collections.purchases)
-        .doc(item.designId);
-      batch.delete(purchaseRef);
-    }
-
-    // NOTE: stats.pendingRefunds++ is owned by the onOrderWrite trigger
-    // (paid → refund_initiated transition) — not written here, to avoid
-    // double-counting.
-
+    batch.update(orderRef, { "refund.refundId": refund.id });
+    // NOTE: stats.pendingRefunds is owned by the onOrderWrite trigger.
     addActivity(db, batch, {
       type: ActivityType.refundInitiated,
       message: `Refund initiated for order ${orderId}`,
@@ -126,13 +160,17 @@ export const initiateRefund = onCall(
       actorName: (auth.token.name as string | undefined) ?? "admin",
       metadata: { amount: order.totalAmount, reason: refundReason },
     });
-
     await batch.commit();
+    await revokePurchases(orderId, order);
+    if (refund.status === "processed") await completeRefund(orderId, refund);
 
     return {
       success: true,
       refundId: refund.id,
-      status: OrderStatus.refundInitiated,
+      status:
+        refund.status === "processed"
+          ? OrderStatus.refunded
+          : OrderStatus.refundInitiated,
     };
   },
 );

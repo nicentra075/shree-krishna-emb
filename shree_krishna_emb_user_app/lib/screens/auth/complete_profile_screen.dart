@@ -64,6 +64,9 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       body: BlocListener<AuthBloc, AuthState>(
+        // AuthBloc is shared, so screens lower in the stack hear every state
+        // too. Only the visible one may navigate or show messages.
+        listenWhen: (_, _) => ModalRoute.of(context)?.isCurrent ?? true,
         listener: (context, state) {
           if (state is AuthAuthenticated) {
             AppSnackbar.showSuccess('Profile completed successfully!');

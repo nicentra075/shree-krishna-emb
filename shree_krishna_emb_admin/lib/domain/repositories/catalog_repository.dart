@@ -37,4 +37,7 @@ abstract class CatalogRepository {
   Future<Either<Failure, DesignModel>> createDesign(DesignModel design);
   Future<Either<Failure, void>> updateDesign(DesignModel design);
   Future<Either<Failure, void>> deleteDesign(String id);
+
+  /// Replaces direct links to paid files in older designs with protected paths.
+  Future<Either<Failure, void>> protectDesignFiles();
 }

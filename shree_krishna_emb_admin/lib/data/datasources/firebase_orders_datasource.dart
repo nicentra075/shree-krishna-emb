@@ -46,6 +46,60 @@ class FirebaseOrdersDataSource implements OrdersDataSource {
     _cachedAt = null;
   }
 
+  static String _text(Object? value) => value is String ? value.trim() : '';
+
+  /// Fills in the buyer when the order was saved without a name, which is the
+  /// case for every email/phone account.
+  static Map<String, dynamic> withBuyerDetails(
+    Map<String, dynamic> order,
+    Map<String, dynamic>? profile,
+  ) {
+    if (profile == null || _text(order['buyerName']).isNotEmpty) return order;
+    final contact = [
+      _text(order['buyerEmail']),
+      _text(profile['email']),
+      _text(profile['phoneNumber']),
+    ].firstWhere((v) => v.isNotEmpty, orElse: () => '');
+    return {
+      ...order,
+      'buyerName': _text(profile['name']),
+      'buyerEmail': contact,
+    };
+  }
+
+  /// Profiles of buyers whose orders have no name. Best effort: the list must
+  /// still load if this lookup fails.
+  Future<Map<String, Map<String, dynamic>>> _buyerProfiles(
+    Iterable<Map<String, dynamic>> orders,
+  ) async {
+    final uids = orders
+        .where((o) => _text(o['buyerName']).isEmpty)
+        .map((o) => _text(o['userId']))
+        .where((uid) => uid.isNotEmpty)
+        .toSet()
+        .toList();
+    const chunkSize = 30; // Firestore whereIn limit
+    try {
+      final snaps = await Future.wait([
+        for (var i = 0; i < uids.length; i += chunkSize)
+          _firestore
+              .collection(FirestoreCollections.users)
+              .where(
+                FieldPath.documentId,
+                whereIn: uids.skip(i).take(chunkSize).toList(),
+              )
+              .get(),
+      ]);
+      return {
+        for (final snap in snaps)
+          for (final d in snap.docs) d.id: d.data(),
+      };
+    } on FirebaseException catch (e, s) {
+      AppLogger.logError('buyer profiles', error: e, stackTrace: s);
+      return const {};
+    }
+  }
+
   @override
   Future<List<OrderModel>> getAllOrders({
     bool forceRefresh = false,
@@ -70,9 +124,18 @@ class FirebaseOrdersDataSource implements OrdersDataSource {
                 .limit(_maxFetch)
                 .get();
 
-      final orders = snap.docs
-          .map((d) => OrderModel.fromFirebaseJson(d.data(), d.id))
-          .toList();
+      // Designers may not read other users' profiles, so only admins get this.
+      final profiles = ownerUid == null
+          ? await _buyerProfiles(snap.docs.map((d) => d.data()))
+          : const <String, Map<String, dynamic>>{};
+
+      final orders = snap.docs.map((d) {
+        final json = d.data();
+        return OrderModel.fromFirebaseJson(
+          withBuyerDetails(json, profiles[json['userId']]),
+          d.id,
+        );
+      }).toList();
       if (ownerUid != null) {
         orders.sort((a, b) => b.createdAt.compareTo(a.createdAt));
         return orders; // designer reads are small — no shared cache

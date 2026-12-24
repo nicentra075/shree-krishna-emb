@@ -92,6 +92,19 @@ class DesignsCubit extends Cubit<DesignsState> {
     this.scopedAuthorId,
   }) : super(const DesignsState());
 
+  bool _protectionTried = false;
+
+  /// Designs saved by older versions carry direct links to paid files. The
+  /// first time an admin sees one, ask the server to lock them all.
+  Future<void> _protectOldFiles(List<DesignModel> designs) async {
+    if (_protectionTried || scopedAuthorId != null) return;
+    if (!designs.any((d) => d.designFiles.any((f) => f.exposesLink))) return;
+    _protectionTried = true;
+    final result = await repository.protectDesignFiles();
+    final done = result.fold((_) => false, (_) => true);
+    if (done && !isClosed) await load(forceRefresh: true);
+  }
+
   Future<void> load({bool forceRefresh = false}) async {
     emit(state.copyWith(status: CatalogStatus.loading));
     final result = await repository.getDesigns(
@@ -118,6 +131,7 @@ class DesignsCubit extends Cubit<DesignsState> {
         ),
       ),
     );
+    await result.fold((_) async {}, _protectOldFiles);
   }
 
   void setPage(int page) => emit(state.copyWith(page: page));

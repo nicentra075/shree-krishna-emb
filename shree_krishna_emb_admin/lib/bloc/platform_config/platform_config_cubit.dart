@@ -141,10 +141,12 @@ class PlatformConfigCubit extends Cubit<PlatformConfigState> {
   /// so the UI shows a saved state.
   Future<bool> setRazorpaySecret({
     required String mode,
+    required String keyId,
     required String secret,
   }) async {
     final result = await repository.setRazorpaySecret(
       mode: mode,
+      keyId: keyId,
       secret: secret,
     );
     if (isClosed) return false;

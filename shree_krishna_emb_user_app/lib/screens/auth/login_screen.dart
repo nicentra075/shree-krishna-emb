@@ -9,17 +9,18 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter_ui_toolbox/flutter_ui_toolbox.dart' hide AppTextField;
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shree_krishna_design_system/shree_krishna_design_system.dart';
 import 'package:shree_krishna_emb/theme/app_theme.dart';
 import 'package:shree_krishna_emb/routes/app_routes.dart';
 import 'package:shree_krishna_emb/localisations/app_localization.dart';
-import 'package:shree_krishna_emb/core/constants/app_constants.dart';
+import 'package:shree_krishna_emb/core/di/service_locator.dart';
 import 'package:shree_krishna_emb/core/utils/validators.dart';
+import 'package:shree_krishna_emb/data/services/remembered_login_store.dart';
 import 'package:shree_krishna_emb/bloc/auth/auth_bloc.dart';
 import 'package:shree_krishna_emb/bloc/auth/auth_event.dart';
 import 'package:shree_krishna_emb/bloc/auth/auth_state.dart';
 import 'package:shree_krishna_emb/screens/auth/complete_profile_screen.dart';
+import 'package:shree_krishna_emb/widgets/legal_consent_text.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -34,28 +35,40 @@ class _LoginScreenState extends State<LoginScreen> {
 
   bool _obscurePassword = true;
   bool _rememberMe = false;
+  bool _passwordPrefilled = false;
 
   @override
   void initState() {
     super.initState();
     _emailController = TextEditingController();
-    _passwordController = TextEditingController();
+    _passwordController = TextEditingController()
+      ..addListener(_onPasswordChanged);
 
     _loadRememberedCredentials();
   }
 
   Future<void> _loadRememberedCredentials() async {
-    final prefs = await SharedPreferences.getInstance();
-    final remembered = prefs.getBool(AppConstants.prefKeyRememberMe) ?? false;
-    if (remembered) {
-      setState(() {
-        _rememberMe = true;
-        _emailController.text =
-            prefs.getString(AppConstants.prefKeySavedEmail) ?? '';
-        _passwordController.text =
-            prefs.getString(AppConstants.prefKeySavedPassword) ?? '';
-      });
-    }
+    final login = await getIt<RememberedLoginStore>().read();
+    if (login == null || !mounted) return;
+    setState(() {
+      _rememberMe = true;
+      _emailController.text = login.email;
+      _passwordController.text = login.password;
+      _passwordPrefilled = login.password.isNotEmpty;
+    });
+  }
+
+  /// A remembered password can be used but never shown: revealing it clears the
+  /// field, so whoever holds the phone can't read the owner's password.
+  void _togglePasswordVisibility() {
+    setState(() {
+      if (_passwordPrefilled) _passwordController.clear();
+      _obscurePassword = !_obscurePassword;
+    });
+  }
+
+  void _onPasswordChanged() {
+    if (_passwordController.text.isEmpty) _passwordPrefilled = false;
   }
 
   @override
@@ -72,6 +85,9 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       body: BlocListener<AuthBloc, AuthState>(
+        // AuthBloc is shared, so screens lower in the stack hear every state
+        // too. Only the visible one may navigate or show messages.
+        listenWhen: (_, _) => ModalRoute.of(context)?.isCurrent ?? true,
         listener: (context, state) {
           if (state is AuthAuthenticated) {
             AppSnackbar.showSuccess('Signed in successfully!');
@@ -84,6 +100,16 @@ class _LoginScreenState extends State<LoginScreen> {
             AppRoutes.navigateToCompleteProfile(
               context,
               CompleteProfileArgs(type: 'google', user: state.user),
+            );
+          } else if (state is AuthNewPhoneUser) {
+            // Number verified instantly, without the OTP screen.
+            AppRoutes.navigateToCompleteProfile(
+              context,
+              CompleteProfileArgs(
+                type: 'phone',
+                user: state.user,
+                phoneNumber: state.phoneNumber,
+              ),
             );
           } else if (state is AuthPhoneOtpSent) {
             AppRoutes.push(
@@ -117,7 +143,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     _buildLoginCard(context, strings),
                     const SizedBox(height: 24),
                     _buildSocialLogin(context, strings),
-                    const SizedBox(height: 32),
+                    const SizedBox(height: 24),
+                    const LegalConsentText(),
+                    const SizedBox(height: 24),
                     _buildSignUpLink(context, strings),
                     const SizedBox(height: 40),
                   ],
@@ -285,11 +313,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
       textInputAction: .done,
       suffixIcon: GestureDetector(
-        onTap: () {
-          setState(() {
-            _obscurePassword = !_obscurePassword;
-          });
-        },
+        onTap: _togglePasswordVisibility,
         child: Icon(
           _obscurePassword ? Icons.visibility_off : Icons.visibility,
           color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -510,15 +534,11 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     final authBloc = context.read<AuthBloc>();
-    final prefs = await SharedPreferences.getInstance();
+    final rememberedLogin = getIt<RememberedLoginStore>();
     if (_rememberMe) {
-      await prefs.setBool(AppConstants.prefKeyRememberMe, true);
-      await prefs.setString(AppConstants.prefKeySavedEmail, email);
-      await prefs.setString(AppConstants.prefKeySavedPassword, password);
+      await rememberedLogin.save(email: email, password: password);
     } else {
-      await prefs.remove(AppConstants.prefKeyRememberMe);
-      await prefs.remove(AppConstants.prefKeySavedEmail);
-      await prefs.remove(AppConstants.prefKeySavedPassword);
+      await rememberedLogin.clear();
     }
 
     if (!mounted) return;

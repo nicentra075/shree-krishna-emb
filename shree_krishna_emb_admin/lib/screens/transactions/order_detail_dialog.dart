@@ -9,6 +9,7 @@ import 'package:shree_krishna_emb_admin/bloc/transactions/orders_cubit.dart';
 import 'package:shree_krishna_emb_admin/core/utils/responsive_snackbar.dart';
 import 'package:shree_krishna_emb_admin/l10n/app_localization.dart';
 import 'package:shree_krishna_emb_admin/screens/transactions/widgets/order_status_chip.dart';
+import 'package:shree_krishna_emb_admin/screens/transactions/widgets/test_order_chip.dart';
 
 /// Detail dialog for a single order: items, fee/GST breakdown, payment id,
 /// invoice, status timeline, and a Refund action (paid orders only).
@@ -60,7 +61,7 @@ class OrderDetailDialog extends StatelessWidget {
                       emphasize: true,
                     ),
                     const SizedBox(height: 16),
-                    _section(colorScheme, strings.paymentId),
+                    _section(colorScheme, strings.payments),
                     _kv(
                       context,
                       strings.paymentId,
@@ -111,7 +112,7 @@ class OrderDetailDialog extends StatelessWidget {
                   children: [
                     Flexible(
                       child: Text(
-                        order.id,
+                        order.displayId,
                         style: AppTextStyles.bodySmall(
                           color: colorScheme.onSurfaceVariant,
                         ),
@@ -121,6 +122,10 @@ class OrderDetailDialog extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     OrderStatusChip(status: order.status),
+                    if (order.isTestOrder) ...[
+                      const SizedBox(width: 8),
+                      const TestOrderChip(),
+                    ],
                   ],
                 ),
               ],

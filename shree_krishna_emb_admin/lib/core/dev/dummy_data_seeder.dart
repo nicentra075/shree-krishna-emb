@@ -235,8 +235,7 @@ class DummyDataSeeder {
           batch.set(firestore.collection('designs').doc(designId), {
             'id': designId,
             'name': '${info.name.split(' ').first} $catName Design $i',
-            'code':
-                '${collectionId.substring(5, 8).toUpperCase()}-${catName.substring(0, 2).toUpperCase()}$i',
+            'code': 'DEMO-${(designId.hashCode % 900000) + 100000}',
             'images': [_img('$designId-1'), _img('$designId-2')],
             'authorId': 'platform',
             'authorName': 'Krishna Embroidery Studio',

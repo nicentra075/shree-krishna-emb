@@ -102,6 +102,11 @@ class SignOutEvent extends AuthEvent {
   const SignOutEvent();
 }
 
+/// Permanently deletes the signed-in user's account.
+class DeleteAccountEvent extends AuthEvent {
+  const DeleteAccountEvent();
+}
+
 /// Re-checks the signed-in user's account status (e.g. suspension) against the
 /// backend. Dispatched periodically (once per day) from the home screen.
 class VerifyAccountStatusEvent extends AuthEvent {

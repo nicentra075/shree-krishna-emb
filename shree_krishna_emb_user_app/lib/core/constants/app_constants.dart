@@ -5,7 +5,13 @@ abstract class AppConstants {
   /// User authentication and session storage keys
   static const String prefKeyRememberMe = 'remember_me';
   static const String prefKeySavedEmail = 'saved_email';
+
+  /// Legacy: older versions stored the password here in plain text. Never
+  /// write it; it exists only so startup can delete the leftover value.
   static const String prefKeySavedPassword = 'saved_password';
+
+  /// Encrypted-storage key (Keystore / Keychain) for the remembered password.
+  static const String secureKeySavedPassword = 'remembered_password';
 
   /// Date (yyyy-MM-dd) of the last account-status (suspension) check, used to
   /// throttle the home-screen re-validation to once per day.

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shree_krishna_design_system/shree_krishna_design_system.dart';
 import 'package:shree_krishna_emb_admin/l10n/app_localization.dart';
+import 'package:shree_krishna_emb_admin/screens/design_store/widgets/form_section.dart';
 
 class SelectOption {
   final String value;
@@ -56,9 +57,7 @@ class SearchableSelect extends StatelessWidget {
             decoration: BoxDecoration(
               color: colorScheme.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: colorScheme.outline.withValues(alpha: 0.3),
-              ),
+              border: Border.all(color: fieldBorderColor(context)),
             ),
             child: Row(
               children: [

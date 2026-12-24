@@ -8,10 +8,18 @@
  *   payments/verifyRazorpayPayment (onCall)    verify signature → finalize
  *   payments/razorpayWebhook       (onRequest) idempotent source of truth
  *   payments/initiateRefund        (onCall)    admin-only refund
+ *   payments/claimFreeDesign       (onCall)    get a free design (live mode)
+ *   payments/reconcilePayments     (scheduled) recover missed payments/refunds
  *   aggregates/onOrderWrite        (trigger)   stats/global + statsDaily
  *   users/assignUserId             (trigger)   unique sequential userId
  *   users/onUserRoleWritten        (trigger)   mirror role -> custom claim
+ *   users/deleteMyAccount          (onCall)    user deletes their own account
  *   users/refreshRoleClaim         (onCall)    self-serve claim sync + token refresh
+ *
+ * Paid design files — exported here:
+ *   downloads/getDesignDownloadLinks (onCall)    buyer only: temporary links
+ *   downloads/downloadDesignFile     (onRequest) stream a file for a link
+ *   downloads/protectDesignFiles     (onCall)    admin: lock older files
  *
  * Push notifications — exported here:
  *   notifications/broadcastNotification (onCall)    admin ad-hoc announcement
@@ -30,6 +38,8 @@ setGlobalOptions({ region: REGION, maxInstances: 10 });
 // ---- Payments (Phase 3) -----------------------------------------------------
 export {
   createRazorpayOrder,
+  claimFreeDesign,
+  reconcilePayments,
   verifyRazorpayPayment,
   razorpayWebhook,
   initiateRefund,
@@ -41,7 +51,15 @@ export { onOrderWrite } from "./aggregates/stats";
 
 // ---- Users ------------------------------------------------------------------
 export { assignUserId } from "./users/assignUserId";
+export { deleteMyAccount } from "./users/deleteMyAccount";
 export { onUserRoleWritten, refreshRoleClaim } from "./users/syncRoleClaim";
+
+// ---- Paid design files ------------------------------------------------------
+export {
+  downloadDesignFile,
+  getDesignDownloadLinks,
+  protectDesignFiles,
+} from "./downloads";
 
 // ---- Reviews ----------------------------------------------------------------
 export { onReviewWritten } from "./reviews/onReviewWritten";

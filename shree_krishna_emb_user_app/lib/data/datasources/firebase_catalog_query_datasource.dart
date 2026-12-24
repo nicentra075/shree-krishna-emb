@@ -3,16 +3,17 @@ import 'package:shree_krishna_core/shree_krishna_core.dart';
 import 'package:shree_krishna_emb/data/datasources/firebase_seller_datasource.dart';
 import 'package:shree_krishna_emb/domain/entities/home_feed.dart';
 
-/// A downloadable design source file (tagged with its format), resolved for the
-/// detail screen.
+/// A design source file as listed on the design. It has no link: the server
+/// gives buyers temporary ones (see DesignFilesRepository).
 class DesignFileDownload {
+  /// Position in the design's file list, which is how the server names it.
+  final int index;
   final String format;
   final String name;
-  final String url;
   const DesignFileDownload({
+    required this.index,
     required this.format,
     required this.name,
-    required this.url,
   });
 }
 
@@ -72,8 +73,13 @@ class DesignDetail {
   String? get firstImageUrl => images.isNotEmpty ? images.first : null;
 
   /// The formats to show — prefers the multi-select list, falls back to the
-  /// legacy single string.
-  List<String> get formatsForDisplay {
+  /// legacy single string. Formats with several files show how many.
+  List<String> get formatsForDisplay => _formats.map((format) {
+    final count = designFiles.where((f) => f.format == format).length;
+    return count > 1 ? '$format ($count)' : format;
+  }).toList();
+
+  List<String> get _formats {
     if (designFormats.isNotEmpty) return designFormats;
     final legacy = (designFormat ?? '').trim();
     if (legacy.isEmpty) return const [];
@@ -376,19 +382,7 @@ class CatalogQueryDataSource {
         designFormats:
             (d['designFormats'] as List?)?.map((e) => e.toString()).toList() ??
             const [],
-        designFiles:
-            (d['designFiles'] as List?)
-                ?.whereType<Map>()
-                .map(
-                  (m) => DesignFileDownload(
-                    format: (m['format'] ?? '').toString(),
-                    name: (m['name'] ?? '').toString(),
-                    url: (m['url'] ?? '').toString(),
-                  ),
-                )
-                .where((f) => f.url.isNotEmpty)
-                .toList() ??
-            const [],
+        designFiles: _parseFiles(d['designFiles']),
         stitchCount: (d['stitchCount'] as num?)?.toInt() ?? 0,
         height: (d['height'] as num?)?.toInt() ?? 0,
         width: (d['width'] as num?)?.toInt() ?? 0,
@@ -403,4 +397,17 @@ class CatalogQueryDataSource {
       throw ServerException(message: 'Unexpected error: $e');
     }
   }
+}
+
+List<DesignFileDownload> _parseFiles(dynamic raw) {
+  if (raw is! List) return const [];
+  return [
+    for (final (i, m) in raw.indexed)
+      if (m is Map && '${m['path'] ?? ''}${m['url'] ?? ''}'.isNotEmpty)
+        DesignFileDownload(
+          index: i,
+          format: (m['format'] ?? '').toString(),
+          name: (m['name'] ?? '').toString(),
+        ),
+  ];
 }

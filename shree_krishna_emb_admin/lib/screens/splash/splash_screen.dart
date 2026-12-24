@@ -7,6 +7,7 @@ import 'package:shree_krishna_emb_admin/bloc/splash/splash_bloc.dart';
 import 'package:shree_krishna_emb_admin/routes/app_routes.dart';
 import 'package:shree_krishna_emb_admin/theme/app_theme.dart';
 import 'package:shree_krishna_emb_admin/l10n/app_localization.dart';
+import 'package:shree_krishna_emb_admin/widgets/brand_logo.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -288,35 +289,19 @@ class _SplashScreenState extends State<SplashScreen> {
 
   /// Build animated logo with scale and glow effect
   Widget _buildAnimatedLogo(bool isSmallScreen) {
-    final size = isSmallScreen ? 120.0 : 140.0;
-    final iconSize = isSmallScreen ? 60.0 : 70.0;
+    final size = isSmallScreen ? 150.0 : 190.0;
 
     return Container(
-      width: size,
-      height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
             color: AppTheme.primaryLight.withValues(alpha: 0.3),
-            blurRadius: 30,
-            spreadRadius: 5,
+            blurRadius: 40,
           ),
         ],
       ),
-      child: Container(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: AppTheme.primaryLight.withValues(alpha: 0.15),
-          border: Border.all(
-            color: AppTheme.primaryLight.withValues(alpha: 0.6),
-            width: 2.5,
-          ),
-        ),
-        child: Center(
-          child: Icon(Icons.spa, size: iconSize, color: AppTheme.primaryLight),
-        ),
-      ),
+      child: BrandLogo(size: size),
     );
   }
 }

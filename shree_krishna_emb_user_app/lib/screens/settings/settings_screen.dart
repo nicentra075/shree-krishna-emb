@@ -2,9 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shree_krishna_core/shree_krishna_core.dart';
 import 'package:shree_krishna_design_system/shree_krishna_design_system.dart';
+import 'package:shree_krishna_emb/bloc/auth/auth_bloc.dart';
+import 'package:shree_krishna_emb/bloc/auth/auth_event.dart';
+import 'package:shree_krishna_emb/bloc/auth/auth_state.dart';
 import 'package:shree_krishna_emb/localisations/app_localization.dart';
+import 'package:shree_krishna_emb/routes/app_routes.dart';
 
-/// User settings: persistent theme mode, language switcher, app version.
+/// User settings: persistent theme mode, language switcher, app version and
+/// account deletion.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -17,6 +22,38 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
+    return BlocConsumer<AuthBloc, AuthState>(
+      listenWhen: (_, _) => ModalRoute.of(context)?.isCurrent ?? true,
+      listener: (context, state) {
+        if (state is AuthAccountDeleted) {
+          AppSnackbar.showSuccess(AppLocalization.strings.accountDeleted);
+          AppRoutes.navigateToLogin(context);
+        } else if (state is AuthError) {
+          AppSnackbar.showError(state.message);
+        }
+      },
+      builder: (context, state) {
+        final isBusy = state is AuthLoading;
+        return PopScope(
+          canPop: !isBusy,
+          child: Stack(
+            children: [
+              _buildSettings(context),
+              if (isBusy)
+                Positioned.fill(
+                  child: ColoredBox(
+                    color: Colors.black.withValues(alpha: 0.3),
+                    child: const Center(child: AppLoader()),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildSettings(BuildContext context) {
     final strings = AppLocalization.strings;
 
     return Scaffold(
@@ -41,6 +78,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SizedBox(height: padding),
                 _buildSectionTitle(strings.appVersion),
                 _buildVersionSection(),
+                SizedBox(height: padding),
+                _buildSectionTitle(strings.account),
+                _buildDeleteAccountSection(),
               ],
             );
           },
@@ -153,6 +193,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     );
+  }
+
+  Widget _buildDeleteAccountSection() {
+    final errorColor = Theme.of(context).colorScheme.error;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: ListTile(
+        onTap: _confirmDeleteAccount,
+        leading: Icon(
+          Icons.delete_forever_outlined,
+          color: errorColor,
+          size: 22,
+        ),
+        title: Text(
+          AppLocalization.strings.deleteAccount,
+          style: AppTextStyles.bodyMedium(color: errorColor),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteAccount() async {
+    final strings = AppLocalization.strings;
+    final confirmed = await AppDialog.showConfirm(
+      context,
+      title: strings.deleteAccount,
+      message: strings.deleteAccountMessage,
+      confirmLabel: strings.delete,
+      cancelLabel: strings.cancel,
+      isDestructive: true,
+    );
+    if (confirmed == true && mounted) {
+      context.read<AuthBloc>().add(const DeleteAccountEvent());
+    }
   }
 
   Widget _buildOptionTile({

@@ -84,11 +84,6 @@ class FirebaseDashboardStatsDataSource implements DashboardStatsDataSource {
     }
   }
 
-  /// Demo/test orders (`demo_*` ids) store integer rupees; live server orders
-  /// store paise. Normalizes to integer rupees for display.
-  static int _toRupees(String orderId, num value) =>
-      orderId.startsWith('demo_') ? value.toInt() : (value / 100).round();
-
   @override
   Future<DashboardStats> getStats({
     int chartDays = 7,
@@ -147,15 +142,15 @@ class FirebaseDashboardStatsDataSource implements DashboardStatsDataSource {
         if (data['status'] != 'paid') continue;
 
         // Designer sees only their own share of each order (ownerTotals is
-        // stamped server-side by finalizeOrder, always in paise).
+        // stamped server-side by finalizeOrder). Amounts are whole rupees.
         final int amount;
         if (authorUid == null) {
-          amount = _toRupees(doc.id, (data['totalAmount'] as num?) ?? 0);
+          amount = ((data['totalAmount'] as num?) ?? 0).toInt();
         } else {
           final totals = data['ownerTotals'];
           final share = totals is Map ? totals[authorUid] : null;
           if (share is! num) continue;
-          amount = (share / 100).round();
+          amount = share.toInt();
         }
 
         totalOrders += 1;

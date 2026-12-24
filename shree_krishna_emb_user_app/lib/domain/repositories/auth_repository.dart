@@ -15,6 +15,10 @@ class AuthResult {
 }
 
 abstract class AuthRepository {
+  /// Returned by [sendPhoneOtp] when the device verified the number without an
+  /// SMS. Pass it straight to [verifyPhoneOtp]; there is no code to enter.
+  static const String instantVerificationId = 'instant-verification';
+
   Future<Either<Failure, UserModel>> signUpWithEmail({
     required String name,
     required String email,
@@ -51,6 +55,9 @@ abstract class AuthRepository {
   });
 
   Future<Either<Failure, void>> signOut(String userId);
+
+  /// Permanently deletes the signed-in user's account and ends the session.
+  Future<Either<Failure, void>> deleteAccount();
 
   Future<Either<Failure, UserModel?>> getCurrentUser();
 

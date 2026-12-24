@@ -77,4 +77,8 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // Design downloads that continue while the app is closed.
+    implementation("androidx.work:work-runtime:2.10.5")
+    // WorkManager's API uses a Guava type; Guava itself already ships with Firebase.
+    compileOnly("com.google.guava:guava:31.1-android")
 }

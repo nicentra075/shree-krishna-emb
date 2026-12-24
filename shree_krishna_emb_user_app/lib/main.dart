@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -22,6 +23,7 @@ import 'package:shree_krishna_emb/core/di/service_locator.dart';
 import 'package:shree_krishna_emb/core/utils/app_logger.dart';
 import 'package:shree_krishna_emb/core/utils/global_navigator.dart';
 import 'package:shree_krishna_emb/data/services/notification_service.dart';
+import 'package:shree_krishna_emb/data/services/remembered_login_store.dart';
 import 'package:shree_krishna_emb/theme/app_theme.dart';
 import 'package:shree_krishna_emb/routes/app_routes.dart';
 import 'package:shree_krishna_emb/localisations/app_localization.dart';
@@ -48,7 +50,8 @@ void main() {
       WidgetsFlutterBinding.ensureInitialized();
 
       // Block screenshots/screen recording app-wide to protect design previews.
-      await _enableScreenProtection();
+      // Release only, so the screen can be mirrored while debugging.
+      if (kReleaseMode) await _enableScreenProtection();
 
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
@@ -62,6 +65,7 @@ void main() {
       await AppLocalization.initialize(prefs);
 
       await setupServiceLocator(prefs);
+      await getIt<RememberedLoginStore>().cleanUp();
 
       // Sets up local-notification display + foreground/background tap
       // listeners. Token registration happens per-user in the auth listener.

@@ -2,14 +2,21 @@ import 'package:shree_krishna_core/errors/exceptions.dart';
 import 'package:shree_krishna_core/errors/failures.dart';
 import 'package:shree_krishna_core/models/user_model.dart';
 import 'package:shree_krishna_core/utils/either.dart';
+import 'package:shree_krishna_emb/core/utils/app_logger.dart';
 import 'package:shree_krishna_emb/data/datasources/firebase_auth_datasource.dart';
 import 'package:shree_krishna_emb/domain/repositories/auth_repository.dart';
 
 class AuthRepositoryImpl implements AuthRepository {
   final FirebaseAuthDataSource _dataSource;
 
-  AuthRepositoryImpl({required FirebaseAuthDataSource dataSource})
-    : _dataSource = dataSource;
+  /// Removes what this device remembers about the user.
+  final Future<void> Function() _clearLocalData;
+
+  AuthRepositoryImpl({
+    required FirebaseAuthDataSource dataSource,
+    required Future<void> Function() clearLocalData,
+  }) : _dataSource = dataSource,
+       _clearLocalData = clearLocalData;
 
   @override
   Future<Either<Failure, UserModel>> signUpWithEmail({
@@ -181,6 +188,24 @@ class AuthRepositoryImpl implements AuthRepository {
     } catch (e) {
       return Left(UnknownFailure(e.toString()));
     }
+  }
+
+  @override
+  Future<Either<Failure, void>> deleteAccount() async {
+    try {
+      await _dataSource.deleteAccount();
+    } on ServerException catch (e) {
+      return Left(ServerFailure(e.message));
+    } catch (e) {
+      return Left(UnknownFailure(e.toString()));
+    }
+    // The account is already gone, so a local hiccup is not a failure.
+    try {
+      await _clearLocalData();
+    } catch (e) {
+      AppLogger.logError('Could not clear local data', error: e);
+    }
+    return const Right(null);
   }
 
   @override

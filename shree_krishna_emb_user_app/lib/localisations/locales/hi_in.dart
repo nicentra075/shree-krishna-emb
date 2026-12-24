@@ -351,6 +351,8 @@ class HiINStrings implements LocaleStrings {
   @override
   String get myPurchases => 'मेरी खरीदारी';
   @override
+  String get pressBackAgainToExit => 'बाहर निकलने के लिए फिर से बैक दबाएं';
+  @override
   String get all => 'सभी';
   @override
   String get open => 'खुला';
@@ -435,7 +437,7 @@ class HiINStrings implements LocaleStrings {
   @override
   String get whatsappSupport => 'व्हाट्सएप सपोर्ट';
   @override
-  String get termsConditions => 'शर्तें और शर्तें';
+  String get termsConditions => 'नियम और शर्तें';
 
   // ========== Cart / Checkout / Purchases (Phase 2) ==========
   @override
@@ -476,6 +478,19 @@ class HiINStrings implements LocaleStrings {
   String get paymentCancelled => 'भुगतान रद्द किया गया';
   @override
   String get paymentFailed => 'भुगतान विफल। कृपया पुनः प्रयास करें।';
+  @override
+  String get paymentPending =>
+      'भुगतान प्राप्त हो गया। हम इसकी पुष्टि कर रहे हैं, कृपया दोबारा भुगतान न करें। आपके डिज़ाइन जल्द ही यहाँ दिखेंगे।';
+  @override
+  String get paymentPriceChanged =>
+      'कीमत या उपलब्धता बदल गई है। कृपया अपना कार्ट देखें और पुनः प्रयास करें।';
+  @override
+  String get paymentAlreadyOwned => 'ये डिज़ाइन पहले से आपके पास हैं।';
+  @override
+  String get paymentItemsUnavailable => 'ये डिज़ाइन अब उपलब्ध नहीं हैं।';
+  @override
+  String get paymentNotConfigured =>
+      'भुगतान अभी उपलब्ध नहीं है। कृपया सहायता से संपर्क करें।';
   @override
   String get getForFree => 'मुफ़्त में प्राप्त करें';
   @override
@@ -608,7 +623,9 @@ class HiINStrings implements LocaleStrings {
   @override
   String get invoiceNumber => 'चालान संख्या';
   @override
-  String get paymentId => 'भुगतान आईडी';
+  String get orderId => 'ऑर्डर आईडी';
+  @override
+  String get transactionId => 'लेनदेन आईडी';
   @override
   String get orderItems => 'आइटम';
   @override
@@ -647,4 +664,72 @@ class HiINStrings implements LocaleStrings {
   // ========== Generic feedback (D6) ==========
   @override
   String get somethingWentWrong => 'कुछ गलत हो गया। कृपया पुनः प्रयास करें।';
+
+  // ========== Support, consent & account deletion ==========
+  @override
+  String get contactUsMessage =>
+      'ऐप या ऑर्डर के बारे में कोई सवाल है? हमें संदेश भेजें, हम आपकी मदद करेंगे।';
+  @override
+  String get emailSupport => 'ईमेल सपोर्ट';
+  @override
+  String get account => 'खाता';
+  @override
+  String get deleteAccount => 'खाता हटाएँ';
+  @override
+  String get deleteAccountMessage =>
+      'इससे आपकी प्रोफ़ाइल, खरीदारी, कार्ट, पसंदीदा और समीक्षाएँ हमेशा के लिए हट जाएँगी। आप अपने डिज़ाइन दोबारा डाउनलोड नहीं कर पाएँगे। कानून के अनुसार ज़रूरी ऑर्डर और इनवॉइस रिकॉर्ड हम रखते हैं। इसे वापस नहीं किया जा सकता।';
+  @override
+  String get accountDeleted => 'आपका खाता हटा दिया गया है';
+  @override
+  String get consentPrefix => 'जारी रखकर, आप हमारे ';
+  @override
+  String get consentAnd => ' और ';
+  @override
+  String get consentSuffix => ' से सहमत होते हैं।';
+  @override
+  String get aboutUsMessage =>
+      'हम एम्ब्रॉयडरी मशीनों के लिए डिजिटल कढ़ाई डिज़ाइन बेचते हैं। ऐप में डिज़ाइन देखें, पसंद के डिज़ाइन खरीदें और "मेरी खरीदारी" से फ़ाइलें डाउनलोड करें।';
+  @override
+  String get businessNameLabel => 'व्यवसाय का नाम';
+  @override
+  String get businessAddressLabel => 'पता';
+
+  // ---- Design downloads ----
+  @override
+  String downloadAllFiles(int count) =>
+      count == 1 ? 'फ़ाइल डाउनलोड करें' : 'सभी $count फ़ाइलें डाउनलोड करें';
+  @override
+  String downloadingFile(int current, int total, int percent) =>
+      'फ़ाइल $current / $total डाउनलोड हो रही है · $percent%';
+  @override
+  String downloadingDesign(String name) => '$name डाउनलोड हो रहा है';
+  @override
+  String get downloadComplete => 'डाउनलोड पूरा हुआ';
+  @override
+  String downloadCompleteBody(String name) =>
+      '$name सेव हो गया। फ़ोल्डर खोलने के लिए टैप करें।';
+  @override
+  String downloadSavedTo(String folder) =>
+      'यहाँ सेव किया गया: Downloads/$folder';
+  @override
+  String get openFolder => 'फ़ोल्डर खोलें';
+  @override
+  String get downloadFailed =>
+      'डाउनलोड नहीं हुआ। इंटरनेट जाँचें और फिर कोशिश करें।';
+  @override
+  String get downloadSaveFailed =>
+      'फ़ाइलें सेव नहीं हुईं। स्टोरेज की अनुमति और खाली जगह जाँचें।';
+  @override
+  String get downloadAlreadyRunning => 'कृपया मौजूदा डाउनलोड पूरा होने दें';
+  @override
+  String get downloadsChannel => 'डिज़ाइन डाउनलोड';
+  @override
+  String get downloadNotOwned =>
+      'फ़ाइलें डाउनलोड करने के लिए यह डिज़ाइन खरीदें।';
+  @override
+  String get downloadContinuesHint =>
+      'आप ऐप बंद कर सकते हैं। डाउनलोड चलता रहेगा।';
+  @override
+  String get downloadKeepAppOpen =>
+      'डिज़ाइन डाउनलोड पूरा होने तक कृपया ऐप खुला रखें।';
 }

@@ -617,7 +617,7 @@ class EnUSStrings implements LocaleStrings {
   @override
   String get statusRefunded => 'Refunded';
   @override
-  String get paymentId => 'Payment ID';
+  String get paymentId => 'Transaction ID';
   @override
   String get invoice => 'Invoice';
   @override
@@ -781,6 +781,15 @@ class EnUSStrings implements LocaleStrings {
   @override
   String get razorpaySecretSaved => 'Secret key saved securely';
   @override
+  String get razorpayTestKeyInvalid =>
+      'The Test Key ID must start with rzp_test_';
+  @override
+  String get razorpayLiveKeyInvalid =>
+      'The Live Key ID must start with rzp_live_';
+  @override
+  String get razorpaySecretRequired =>
+      'Enter the Key Secret that belongs to this Key ID';
+  @override
   String get feeValidationError => 'Enter a value between 0 and 100';
   @override
   String get settingsTabGeneral => 'General';
@@ -901,4 +910,40 @@ class EnUSStrings implements LocaleStrings {
   String get adminNotificationsTitle => 'Notifications';
   @override
   String get viewMore => 'View more';
+
+  // ---- Design form ----
+  @override
+  String get basicDetails => 'Basic Details';
+  @override
+  String get collectionAndStatus => 'Collection & Status';
+  @override
+  String get pricingSection => 'Pricing';
+  @override
+  String get designSpecifications => 'Design Specifications';
+  @override
+  String get designFilesHelp =>
+      'Select each format you offer, then add as many files as you need. Buyers download all of them together.';
+  @override
+  String get addDesignFiles => 'Add files';
+  @override
+  String filesCount(int count) => count == 1 ? '1 file' : '$count files';
+  @override
+  String removeFormatMessage(String format, int count) =>
+      'This removes ${filesCount(count)} from $format on this design.';
+  @override
+  String get designNameHint => 'e.g. Zarkhan Top';
+  @override
+  String get designCodeAuto => 'Created automatically when you save';
+  @override
+  String get needleCountHint => 'e.g. 9 needle';
+  @override
+  String get descriptionHint => 'Describe the design for buyers';
+  @override
+  String get priceRequired => 'Enter a price or turn on Free Design';
+  @override
+  String get wholeNumberOnly => 'Use a whole number';
+  @override
+  String get discountTooHigh => 'Must be less than the price';
+  @override
+  String get checkHighlightedFields => 'Please check the highlighted fields';
 }

@@ -3,7 +3,7 @@
  * written to Firestore (the Dart models are the cross-language contract — see
  * docs/integration/FIRESTORE_SCHEMA.md §2.5/§2.6 and core/lib/models/*).
  *
- * All money fields are int paise.
+ * All money fields are integer RUPEES. Only the Razorpay API uses paise.
  */
 
 /** Frozen item snapshot stored on the order doc (server-side, never trusted from client). */
@@ -11,7 +11,7 @@ export interface OrderItem {
   designId: string;
   title: string;
   thumbUrl: string;
-  price: number; // int paise
+  price: number; // integer rupees
   fileFormat: string;
   categoryId: string;
   categoryName: string;
@@ -20,7 +20,7 @@ export interface OrderItem {
 /** Refund sub-object on a refunded/refund_initiated order. */
 export interface OrderRefund {
   refundId: string;
-  amount: number; // int paise
+  amount: number; // integer rupees
   reason: string;
   initiatedBy: string;
   initiatedAt: string; // ISO
@@ -33,13 +33,19 @@ export interface OrderDoc {
   buyerName: string;
   buyerEmail: string;
   items: OrderItem[];
-  itemsSubtotal: number; // int paise
-  platformFee: number; // int paise
-  gstAmount: number; // int paise
-  totalAmount: number; // int paise
+  itemsSubtotal: number; // integer rupees
+  platformFee: number; // integer rupees
+  gstAmount: number; // integer rupees
+  totalAmount: number; // integer rupees
   platformFeePercent: number;
   gstPercent: number;
   currency: "INR";
+  /**
+   * Which Razorpay account mode the order was created in. Later steps use THIS,
+   * not the current setting, so switching modes never breaks open orders.
+   * Absent on orders created before the field existed.
+   */
+  paymentMode?: "test" | "live";
   status: "created" | "paid" | "failed" | "refund_initiated" | "refunded";
   razorpayPaymentId?: string;
   invoiceNumber?: string;

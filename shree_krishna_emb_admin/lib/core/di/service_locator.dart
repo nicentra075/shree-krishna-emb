@@ -142,7 +142,10 @@ Future<void> setupAdminServiceLocator(SharedPreferences prefs) async {
 
   // DESIGN STORE (Collections / Categories / Designs) - Clean Architecture
   getIt.registerSingleton<CatalogDataSource>(
-    FirebaseCatalogDataSource(firestore: getIt<FirebaseFirestore>()),
+    FirebaseCatalogDataSource(
+      firestore: getIt<FirebaseFirestore>(),
+      functions: getIt<FirebaseFunctions>(),
+    ),
   );
   getIt.registerSingleton<CatalogRepository>(
     CatalogRepositoryImpl(dataSource: getIt<CatalogDataSource>()),

@@ -1,7 +1,7 @@
 name: shree_krishna_emb
-description: "A new Flutter project."
+description: "Shree Krishna Embroidery User App"
 publish_to: "none"
-version: 1.0.0+3
+version: 1.0.0+10
 
 environment:
   sdk: ^3.10.7
@@ -75,6 +75,7 @@ dependencies:
   # Invoice PDF generation + share/save (WS-B3)
   pdf: ^3.11.3
   printing: ^5.14.2
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:
@@ -83,3 +84,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/brand/logo.png

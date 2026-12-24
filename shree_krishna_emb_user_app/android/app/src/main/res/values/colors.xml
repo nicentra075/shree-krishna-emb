@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Keep in sync with AppTheme.primaryDark -->
+    <color name="brand_primary">#8F4E00</color>
+</resources>

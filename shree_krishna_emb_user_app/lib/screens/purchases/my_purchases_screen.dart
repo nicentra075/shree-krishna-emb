@@ -15,7 +15,10 @@ import 'package:shree_krishna_emb/theme/app_theme.dart';
 /// Standalone purchases screen (pushed from the profile). Wraps the shared
 /// [MyPurchasesContent] in a Scaffold with its own app bar.
 class MyPurchasesScreen extends StatelessWidget {
-  const MyPurchasesScreen({super.key});
+  /// Shown above the tabs, e.g. while a payment is still being confirmed.
+  final String? notice;
+
+  const MyPurchasesScreen({super.key, this.notice});
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +29,40 @@ class MyPurchasesScreen extends StatelessWidget {
         title: strings.myPurchases,
         onBack: () => Navigator.pop(context),
       ),
-      body: const MyPurchasesContent(),
+      body: Column(
+        children: [
+          if (notice != null) _notice(context, notice!),
+          const Expanded(child: MyPurchasesContent()),
+        ],
+      ),
+    );
+  }
+
+  Widget _notice(BuildContext context, String text) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      color: colorScheme.secondaryContainer,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          Icon(
+            Icons.hourglass_top_outlined,
+            color: colorScheme.onSecondaryContainer,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              text,
+              maxLines: 5,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.bodyMedium(
+                color: colorScheme.onSecondaryContainer,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

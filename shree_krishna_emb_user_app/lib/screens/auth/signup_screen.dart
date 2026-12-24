@@ -15,6 +15,7 @@ import 'package:shree_krishna_emb/bloc/auth/auth_event.dart';
 import 'package:shree_krishna_emb/bloc/auth/auth_state.dart';
 import 'package:shree_krishna_emb/core/utils/validators.dart';
 import 'package:shree_krishna_emb/screens/auth/complete_profile_screen.dart';
+import 'package:shree_krishna_emb/widgets/legal_consent_text.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -63,6 +64,9 @@ class _SignupScreenState extends State<SignupScreen> {
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       body: BlocListener<AuthBloc, AuthState>(
+        // AuthBloc is shared, so screens lower in the stack hear every state
+        // too. Only the visible one may navigate or show messages.
+        listenWhen: (_, _) => ModalRoute.of(context)?.isCurrent ?? true,
         listener: (context, state) {
           if (state is AuthAuthenticated) {
             AppSnackbar.showSuccess('Account created successfully!');
@@ -78,6 +82,10 @@ class _SignupScreenState extends State<SignupScreen> {
             AppRoutes.navigateToCompleteProfile(
               context,
               CompleteProfileArgs(type: 'google', user: state.user),
+            );
+          } else if (state is AuthSuspended) {
+            AppSnackbar.showError(
+              AppLocalization.strings.accountSuspendedMessage,
             );
           } else if (state is AuthError) {
             AppSnackbar.showError(state.message);
@@ -98,7 +106,9 @@ class _SignupScreenState extends State<SignupScreen> {
                     _buildSignupCard(context, strings),
                     const SizedBox(height: 24),
                     _buildSocialSignup(context, strings),
-                    const SizedBox(height: 32),
+                    const SizedBox(height: 24),
+                    const LegalConsentText(),
+                    const SizedBox(height: 24),
                     _buildLoginLink(context, strings),
                     const SizedBox(height: 40),
                   ],

@@ -92,6 +92,7 @@ abstract class PlatformConfigDataSource {
   /// is encrypted server-side and NEVER written to a client-readable location.
   Future<void> setRazorpaySecret({
     required String mode,
+    required String keyId,
     required String secret,
   });
 }
@@ -191,6 +192,7 @@ class FirebasePlatformConfigDataSource implements PlatformConfigDataSource {
   @override
   Future<void> setRazorpaySecret({
     required String mode,
+    required String keyId,
     required String secret,
   }) async {
     try {
@@ -199,6 +201,7 @@ class FirebasePlatformConfigDataSource implements PlatformConfigDataSource {
       );
       await callable.call<Map<String, dynamic>>({
         'mode': mode,
+        'keyId': keyId,
         'secret': secret,
       });
     } on FirebaseFunctionsException catch (e, s) {

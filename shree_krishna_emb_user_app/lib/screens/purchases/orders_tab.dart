@@ -100,16 +100,8 @@ class _OrdersTabState extends State<OrdersTab>
   }
 }
 
-/// Demo/test orders store rupees; live orders store paise (see
-/// InvoicePdfService). Normalized here for display.
-String orderAmountInr(OrderModel order, int value) {
-  final paise = order.id.startsWith('demo_') ? value * 100 : value;
-  final rupees = paise / 100;
-  // Whole-rupee amounts read cleaner without trailing ".00".
-  return rupees == rupees.roundToDouble()
-      ? '₹${rupees.round()}'
-      : '₹${rupees.toStringAsFixed(2)}';
-}
+/// Order amounts are whole rupees, in test and live orders alike.
+String orderAmountInr(int rupees) => '₹$rupees';
 
 class _OrderCard extends StatelessWidget {
   final OrderModel order;
@@ -125,7 +117,6 @@ class _OrderCard extends StatelessWidget {
       order.status,
     );
     final date = DateFormat('dd MMM yyyy').format(order.createdAt);
-    final reference = order.invoiceNumber ?? order.id;
 
     return GestureDetector(
       onTap: () => Navigator.push(
@@ -146,7 +137,7 @@ class _OrderCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    reference,
+                    '${strings.orderId}: ${order.displayId}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.labelMedium(
@@ -199,7 +190,7 @@ class _OrderCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  orderAmountInr(order, order.totalAmount),
+                  orderAmountInr(order.totalAmount),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.labelMedium(

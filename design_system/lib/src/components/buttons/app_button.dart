@@ -5,6 +5,7 @@ import '../../tokens/app_border_radius.dart';
 import '../loaders/app_loader.dart';
 
 enum AppButtonVariant { primary, secondary, outlined, ghost, destructive }
+
 enum AppButtonSize { small, medium, large }
 
 /// Reusable button component with multiple variants and sizes
@@ -159,12 +160,16 @@ class AppButton extends StatelessWidget {
           Icon(leadingIcon, size: 20),
           const SizedBox(width: 8),
         ],
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: _getFontSize(),
-            fontWeight: FontWeight.w600,
-            color: textColor,
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: _getFontSize(),
+              fontWeight: FontWeight.w600,
+              color: textColor,
+            ),
           ),
         ),
       ],

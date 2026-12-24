@@ -1,7 +1,7 @@
 # Razorpay Payments — Deploy & Operations (Phase 3)
 
-Region: **asia-south1**. firebase-functions **v2**. Node 20. Money is **int paise** everywhere
-(designs.price, order amounts, Razorpay amounts) — no ×100 conversion; Razorpay uses paise natively.
+Region: **asia-south1**. firebase-functions **v2**. Node 22. Design prices and order docs are
+integer **RUPEES**; amounts are multiplied by 100 (paise) only when calling Razorpay.
 
 ## 1. Secrets (firebase-functions v2 `defineSecret`)
 
@@ -45,9 +45,10 @@ After deploy, the webhook URL is:
 https://asia-south1-<PROJECT_ID>.cloudfunctions.net/razorpayWebhook
 ```
 
-- Set the **webhook secret** to the same value you stored in `RAZORPAY_WEBHOOK_SECRET`.
-- Subscribe to events: `payment.captured`, `order.paid`, `payment.failed`, `refund.processed`.
-- The webhook verifies `X-Razorpay-Signature` over the raw body and is the idempotent source of truth.
+- Razorpay keeps Test and Live webhooks apart: register the URL **in both modes**, with the
+  **same secret**, equal to `RAZORPAY_WEBHOOK_SECRET`.
+- Subscribe to: `payment.captured`, `order.paid`, `payment.failed`, `refund.processed`, `refund.failed`.
+- Unknown orders are answered with 200, because Razorpay disables a webhook that keeps failing.
 
 ## 4. Deploy (do NOT auto-deploy in CI without review)
 
@@ -55,7 +56,7 @@ https://asia-south1-<PROJECT_ID>.cloudfunctions.net/razorpayWebhook
 cd functions
 npm install
 npm run build              # tsc → lib/
-firebase deploy --only functions
+firebase deploy --only functions,firestore:indexes
 # or target specific functions:
 firebase deploy --only functions:createRazorpayOrder,functions:verifyRazorpayPayment,functions:razorpayWebhook,functions:initiateRefund,functions:onOrderWrite
 ```
@@ -64,14 +65,35 @@ firebase deploy --only functions:createRazorpayOrder,functions:verifyRazorpayPay
 
 | Function | Type | Auth | Input → Output |
 |---|---|---|---|
-| `createRazorpayOrder` | onCall | user | `{}` (reads server cart) → `{razorpayOrderId, amount(paise), currency:'INR', keyId, orderDocId, breakdown, items}` |
+| `createRazorpayOrder` | onCall | user | `{expectedTotal?}` (reads server cart) → `{razorpayOrderId, amount(paise), currency:'INR', keyId, orderDocId, breakdown, items}`, or `{completed:true, orderDocId}` when nothing is left to pay |
 | `verifyRazorpayPayment` | onCall | user | `{razorpay_order_id, razorpay_payment_id, razorpay_signature}` → `{success:true, invoiceNumber, purchasedDesignIds}` |
+| `claimFreeDesign` | onCall | user | `{designId}` → `{success:true, orderDocId}` |
 | `razorpayWebhook` | onRequest | — (HMAC) | Razorpay event → 200 |
-| `initiateRefund` | onCall | **admin** | `{orderId, reason}` → `{success:true, refundId, status:'refund_initiated'}` |
+| `initiateRefund` | onCall | **admin** | `{orderId, reason}` → `{success:true, refundId, status}` |
+| `setRazorpaySecret` | onCall | **admin** | `{mode, keyId?, secret}` → `{success:true}`; the pair is checked with Razorpay first |
+| `reconcilePayments` | every 30 min | — | recovers payments and refunds whose webhook never arrived |
 | `onOrderWrite` | trigger | — | `orders/{orderId}` written → maintains `stats/global` + `statsDaily/{yyyy-MM-dd}` |
 
 ## 6. Stats ownership (no double-counting)
 
-`stats/global` and `statsDaily/*` order metrics are owned **only** by the `onOrderWrite` trigger,
-keyed off status transitions (`created→paid`, `paid→refund_initiated`, `refund_initiated→refunded`).
-`finalizeOrder` / `initiateRefund` / the webhook only flip status + write purchases/cart/activity.
+`stats/global` and `statsDaily/*` order metrics are owned **only** by the `onOrderWrite` trigger, keyed
+off status transitions (`aggregates/orderStats.ts`). Test-key orders and free claims are not counted.
+
+## 7. Tests
+
+```bash
+npm test                 # pure logic, no emulator
+npm run test:payments    # payment scenarios on the Firestore emulator (needs Java 21+)
+```
+
+## 8. Going live
+
+1. Deploy the functions and indexes, then release the app build that goes with them.
+2. In **Test mode**, save the Test Key ID + Secret in the admin panel and make one purchase, one
+   declined payment, and one refund. With the secret saved, test payments use the same code as live.
+3. Register the webhook in Razorpay **Live** mode (section 3).
+4. Switch the admin panel to **Live** and save the Live Key ID + Secret.
+5. Buy one cheap design with real money and refund it.
+
+Do not leave a public release in Test mode: the security rules then let any signed-in user give
+themselves designs.

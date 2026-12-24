@@ -3,8 +3,8 @@ rules_version = '2';
 // Phase 1 Storage rules — layout: docs/integration/FIRESTORE_SCHEMA.md §3
 //
 // - EMB/pattern sources and un-watermarked originals are NEVER client-readable.
-//   Purchased files are delivered exclusively via the getDesignDownloadUrl
-//   Cloud Function (15-minute signed URLs).
+//   Purchased files are delivered exclusively via the downloadDesignFile
+//   Cloud Function (temporary links from getDesignDownloadLinks).
 // - Watermarked previews/thumbs under public/ are written only by the
 //   onDesignAssetUpload function (Admin SDK bypasses these rules).
 service firebase.storage {
@@ -89,11 +89,11 @@ service firebase.storage {
         request.resource.size < 10 * 1024 * 1024 &&
         request.resource.contentType.matches('image/.*');
     }
-    // Design source files (.dst/.emb/.dhe) for the Design File Library —
-    // downloadable by the user app, so public read. NOT image content, so no
-    // image contentType gate.
+    // Paid design source files (.dst/.emb/.dhe). Staff only: buyers get them
+    // from the downloadDesignFile function after a purchase check. NOT image
+    // content, so no image contentType gate.
     match /design_files/{fileName} {
-      allow read: if true;
+      allow read: if isStaff();
       allow write: if isStaff() &&
         request.resource.size < 25 * 1024 * 1024;
     }

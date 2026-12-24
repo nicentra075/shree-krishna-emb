@@ -1,3 +1,10 @@
+import 'package:flutter/foundation.dart';
+import 'package:shree_krishna_emb/data/repositories/design_files_repository_impl.dart';
+import 'package:shree_krishna_emb/data/services/android_download_engine.dart';
+import 'package:shree_krishna_emb/data/services/in_app_download_engine.dart';
+import 'package:shree_krishna_emb/domain/repositories/design_files_repository.dart';
+import 'package:shree_krishna_emb/domain/services/design_download_engine.dart';
+import 'package:shree_krishna_emb/bloc/design_download/design_download_cubit.dart';
 import 'package:get_it/get_it.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -53,6 +60,7 @@ import 'package:shree_krishna_emb/data/repositories/platform_config_repository_i
 import 'package:shree_krishna_emb/domain/repositories/platform_config_repository.dart';
 import 'package:shree_krishna_emb/data/datasources/firebase_order_writer.dart';
 import 'package:shree_krishna_emb/data/services/checkout_service_factory.dart';
+import 'package:shree_krishna_emb/data/services/free_design_claimer.dart';
 import 'package:shree_krishna_emb/data/datasources/local_user_datasource.dart';
 import 'package:shree_krishna_emb/data/datasources/firebase_auth_datasource.dart';
 import 'package:shree_krishna_emb/data/datasources/firebase_catalog_query_datasource.dart';
@@ -61,6 +69,7 @@ import 'package:shree_krishna_emb/data/datasources/firebase_seller_datasource.da
 import 'package:shree_krishna_emb/data/datasources/local_home_feed_cache.dart';
 import 'package:shree_krishna_emb/data/datasources/local_recently_viewed_store.dart';
 import 'package:shree_krishna_emb/data/repositories/auth_repository_impl.dart';
+import 'package:shree_krishna_emb/data/services/remembered_login_store.dart';
 import 'package:shree_krishna_emb/data/repositories/home_feed_repository_impl.dart';
 import 'package:shree_krishna_emb/data/repositories/seller_repository_impl.dart';
 import 'package:shree_krishna_emb/domain/repositories/auth_repository.dart';
@@ -87,6 +96,10 @@ Future<void> setupServiceLocator(SharedPreferences prefs) async {
     serverClientId: null,
   );
   getIt.registerSingleton<GoogleSignIn>(googleSignIn);
+
+  getIt.registerSingleton<RememberedLoginStore>(
+    RememberedLoginStore(prefs: prefs),
+  );
 
   // Initialize Hive for local caching
   await Hive.initFlutter();
@@ -125,7 +138,13 @@ Future<void> setupServiceLocator(SharedPreferences prefs) async {
 
   // Repositories
   getIt.registerSingleton<AuthRepository>(
-    AuthRepositoryImpl(dataSource: getIt()),
+    AuthRepositoryImpl(
+      dataSource: getIt(),
+      clearLocalData: () async {
+        await getIt<RememberedLoginStore>().clear();
+        await getIt<RecentlyViewedStore>().clear();
+      },
+    ),
   );
   getIt.registerSingleton<SellerRepository>(
     SellerRepositoryImpl(dataSource: getIt()),
@@ -238,8 +257,26 @@ Future<void> setupServiceLocator(SharedPreferences prefs) async {
   getIt.registerSingleton<FcmTokenRepository>(
     FcmTokenRepositoryImpl(dataSource: getIt()),
   );
+  getIt.registerLazySingleton<DesignDownloadEngine>(
+    () => defaultTargetPlatform == TargetPlatform.android
+        ? AndroidDownloadEngine()
+        : InAppDownloadEngine(
+            notify: (job, success) =>
+                getIt<NotificationService>().showDownloadResult(job, success),
+          ),
+  );
   getIt.registerSingleton<NotificationService>(
-    NotificationService(tokenRepository: getIt()),
+    NotificationService(
+      tokenRepository: getIt(),
+      openDownloadFolder: (folder) =>
+          getIt<DesignDownloadEngine>().openFolder(folder),
+    ),
+  );
+  getIt.registerLazySingleton<DesignFilesRepository>(
+    DesignFilesRepositoryImpl.new,
+  );
+  getIt.registerLazySingleton<DesignDownloadCubit>(
+    () => DesignDownloadCubit(repository: getIt(), engine: getIt()),
   );
   getIt.registerSingleton<NotificationsDataSource>(
     FirebaseNotificationsDataSource(firestore: getIt()),
@@ -256,6 +293,9 @@ Future<void> setupServiceLocator(SharedPreferences prefs) async {
   // Client-side order writer (test/demo paths only).
   getIt.registerSingleton<FirebaseOrderWriter>(
     FirebaseOrderWriter(firestore: getIt(), auth: getIt()),
+  );
+  getIt.registerSingleton<FreeDesignClaimer>(
+    FreeDesignClaimer(orderWriter: getIt()),
   );
   getIt.registerSingleton<CheckoutServiceFactory>(
     CheckoutServiceFactory(orderWriter: getIt()),
@@ -294,6 +334,7 @@ Future<void> setupServiceLocator(SharedPreferences prefs) async {
     CompletePhoneProfileUseCase(getIt()),
   );
   getIt.registerSingleton<SignOutUseCase>(SignOutUseCase(getIt()));
+  getIt.registerSingleton<DeleteAccountUseCase>(DeleteAccountUseCase(getIt()));
   getIt.registerSingleton<GetCurrentUserUseCase>(
     GetCurrentUserUseCase(getIt()),
   );
@@ -317,6 +358,7 @@ Future<void> setupServiceLocator(SharedPreferences prefs) async {
       completeGoogleProfileUseCase: getIt(),
       completePhoneProfileUseCase: getIt(),
       signOutUseCase: getIt(),
+      deleteAccountUseCase: getIt(),
       getCurrentUserUseCase: getIt(),
       sendPasswordResetEmailUseCase: getIt(),
     ),

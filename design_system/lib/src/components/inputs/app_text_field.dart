@@ -19,6 +19,9 @@ class AppTextField extends StatelessWidget {
   final AppThemeConfig? themeConfig;
   final TextInputAction? textInputAction;
 
+  /// Overrides the default light border, e.g. for dense admin forms.
+  final Color? borderColor;
+
   const AppTextField({
     this.label,
     this.hint,
@@ -33,6 +36,7 @@ class AppTextField extends StatelessWidget {
     this.onChanged,
     this.themeConfig,
     this.textInputAction,
+    this.borderColor,
     super.key,
   });
 
@@ -64,7 +68,7 @@ class AppTextField extends StatelessWidget {
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppBorderRadius.sm),
-          borderSide: BorderSide(color: Colors.grey[300]!),
+          borderSide: BorderSide(color: borderColor ?? Colors.grey[300]!),
         ),
         disabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppBorderRadius.sm),

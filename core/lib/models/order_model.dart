@@ -8,7 +8,7 @@ class OrderItemEntity extends Equatable {
   final String title;
   final String? thumbUrl;
 
-  /// Authoritative price in int paise (frozen at order creation).
+  /// Authoritative price in integer RUPEES (frozen at order creation).
   final int price;
   final String fileFormat;
   final String categoryId;
@@ -74,7 +74,7 @@ class OrderItemModel extends OrderItemEntity {
 class OrderRefundEntity extends Equatable {
   final String refundId;
 
-  /// Refunded amount in int paise.
+  /// Refunded amount in integer RUPEES.
   final int amount;
   final String reason;
   final String initiatedBy;
@@ -140,7 +140,7 @@ class OrderEntity extends Equatable {
   final String buyerEmail;
   final List<OrderItemEntity> items;
 
-  /// All amounts in int paise, computed server-side (authoritative).
+  /// All amounts in integer RUPEES, computed server-side (authoritative).
   final int itemsSubtotal;
   final int platformFee;
   final int gstAmount;
@@ -151,6 +151,10 @@ class OrderEntity extends Equatable {
   final double gstPercent;
   final String currency;
   final OrderStatus status;
+
+  /// Razorpay mode of a server-created order: 'test' or 'live'. Null on demo
+  /// orders and orders from before the field existed.
+  final String? paymentMode;
   final String? razorpayPaymentId;
 
   /// e.g. `SKE-2026-00042`, minted on payment.
@@ -174,6 +178,7 @@ class OrderEntity extends Equatable {
     this.gstPercent = 0,
     this.currency = 'INR',
     this.status = OrderStatus.created,
+    this.paymentMode,
     this.razorpayPaymentId,
     this.invoiceNumber,
     this.refund,
@@ -183,6 +188,18 @@ class OrderEntity extends Equatable {
   });
 
   bool get isPaid => status == OrderStatus.paid;
+
+  /// Id prefix of orders placed while the platform is in payment TEST mode.
+  static const String testIdPrefix = 'demo_';
+
+  /// True for test-mode orders: no real money was received.
+  bool get isTestOrder =>
+      id.startsWith(testIdPrefix) || paymentMode == 'test';
+
+  /// Order number for the UI, without the internal test prefix. Use [id] for
+  /// lookups (refunds, invoices).
+  String get displayId =>
+      '#${id.startsWith(testIdPrefix) ? id.substring(testIdPrefix.length) : id}';
 
   @override
   List<Object?> get props => [
@@ -199,6 +216,7 @@ class OrderEntity extends Equatable {
     gstPercent,
     currency,
     status,
+    paymentMode,
     razorpayPaymentId,
     invoiceNumber,
     refund,
@@ -224,6 +242,7 @@ class OrderModel extends OrderEntity {
     super.gstPercent,
     super.currency,
     super.status,
+    super.paymentMode,
     super.razorpayPaymentId,
     super.invoiceNumber,
     super.refund,
@@ -251,6 +270,7 @@ class OrderModel extends OrderEntity {
       gstPercent: (json['gstPercent'] as num?)?.toDouble() ?? 0,
       currency: json['currency'] as String? ?? 'INR',
       status: OrderStatus.fromString(json['status'] as String?),
+      paymentMode: json['paymentMode'] as String?,
       razorpayPaymentId: json['razorpayPaymentId'] as String?,
       invoiceNumber: json['invoiceNumber'] as String?,
       refund: json['refund'] != null
@@ -296,6 +316,7 @@ class OrderModel extends OrderEntity {
       'gstPercent': gstPercent,
       'currency': currency,
       'status': status.value,
+      if (paymentMode != null) 'paymentMode': paymentMode,
       'razorpayPaymentId': razorpayPaymentId,
       'invoiceNumber': invoiceNumber,
       'refund': refund != null

@@ -21,6 +21,7 @@ export const Collections = {
   fcmTokens: "fcm_tokens",
   userNotifications: "notifications",
   adminNotifications: "admin_notifications",
+  downloadLinks: "download_links", // server only: temporary file links
   // Subcollections
   purchases: "purchases", // users/{uid}/purchases/{designId}
   reviews: "reviews", // designs/{designId}/reviews/{reviewerUid}

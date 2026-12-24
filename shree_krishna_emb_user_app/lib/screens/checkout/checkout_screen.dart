@@ -9,7 +9,9 @@ import 'package:shree_krishna_emb/bloc/platform_config/platform_config_cubit.dar
 import 'package:shree_krishna_emb/bloc/purchases/purchases_cubit.dart';
 import 'package:shree_krishna_emb/core/di/service_locator.dart';
 import 'package:shree_krishna_emb/domain/entities/order_draft.dart';
+import 'package:shree_krishna_emb/domain/services/checkout_service.dart';
 import 'package:shree_krishna_emb/localisations/app_localization.dart';
+import 'package:shree_krishna_emb/localisations/locales/locale_base.dart';
 import 'package:shree_krishna_emb/screens/purchases/my_purchases_screen.dart';
 import 'package:shree_krishna_emb/theme/app_theme.dart';
 
@@ -42,6 +44,9 @@ class _CheckoutViewState extends State<_CheckoutView> {
   /// Buyer phone taken from the signed-in account; prefilled into Razorpay so
   /// it isn't asked again (and so UPI has the contact it needs).
   String _buyerPhone = '';
+
+  /// True while the settings are reloaded, before the payment starts.
+  bool _preparing = false;
 
   @override
   void initState() {
@@ -79,24 +84,65 @@ class _CheckoutViewState extends State<_CheckoutView> {
   }
 
   Future<void> _onPay(BuildContext context) async {
-    final config = context.read<PlatformConfigCubit>().state;
+    if (_preparing) return;
+    final checkoutCubit = context.read<CheckoutCubit>();
+    final configCubit = context.read<PlatformConfigCubit>();
+    final shownTotal = _buildDraft(context).total;
+
+    // The settings were loaded when the app opened. Fees or the payment mode may
+    // have changed since, and without them the app would assume test mode.
+    setState(() => _preparing = true);
+    await configCubit.load();
+    if (!context.mounted) return;
+    setState(() => _preparing = false);
+
+    final config = configCubit.state;
+    if (config.status != PlatformConfigStatus.loaded) {
+      AppSnackbar.showError(AppLocalization.strings.noInternetConnection);
+      return;
+    }
     final draft = _buildDraft(context);
-    await context.read<CheckoutCubit>().pay(
+    if (draft.total != shownTotal) {
+      AppSnackbar.showError(AppLocalization.strings.paymentPriceChanged);
+      return;
+    }
+    await checkoutCubit.pay(
       draft: draft,
       paymentTestMode: config.paymentTestMode,
       razorpayKeyId: config.razorpayKeyId,
+      useServerInTestMode: config.useServerInTestMode,
       businessName: config.config?.settings.sellerName ?? 'Shree Krishna',
     );
+  }
+
+  String _failureMessage(CheckoutFailure? failure) {
+    final strings = AppLocalization.strings;
+    return switch (failure) {
+      CheckoutFailure.network => strings.noInternetConnection,
+      CheckoutFailure.priceChanged => strings.paymentPriceChanged,
+      CheckoutFailure.alreadyOwned => strings.paymentAlreadyOwned,
+      CheckoutFailure.itemsUnavailable => strings.paymentItemsUnavailable,
+      CheckoutFailure.notConfigured => strings.paymentNotConfigured,
+      CheckoutFailure.generic || null => strings.paymentFailed,
+    };
   }
 
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalization.strings;
+    final processing = context.select<CheckoutCubit, bool>(
+      (c) => c.state.isProcessing,
+    );
+    // Leaving mid-payment would drop Razorpay's answer.
+    return PopScope(canPop: !processing, child: _scaffold(context, strings));
+  }
+
+  Widget _scaffold(BuildContext context, LocaleStrings strings) {
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppAppBar(
         title: strings.checkoutTitle,
-        onBack: () => Navigator.pop(context),
+        onBack: () => Navigator.maybePop(context),
       ),
       body: BlocConsumer<CheckoutCubit, CheckoutState>(
         listener: (context, state) async {
@@ -106,22 +152,35 @@ class _CheckoutViewState extends State<_CheckoutView> {
               final navigator = Navigator.of(context);
               final cartCubit = context.read<CartCubit>();
               final purchasesCubit = context.read<PurchasesCubit>();
-              // Clear cart (no-op in live path where the server already did)
-              // and refresh ownership before showing My Purchases.
-              await cartCubit.clear();
+              // Whoever recorded the order also emptied the saved cart, keeping
+              // anything added meanwhile. Show that, and the new ownership.
+              await cartCubit.load();
               await purchasesCubit.refresh();
               AppSnackbar.showSuccess(strings.paymentSuccessMessage);
               navigator.pushReplacement(
                 MaterialPageRoute(builder: (_) => const MyPurchasesScreen()),
               );
               break;
+            case CheckoutStatus.pending:
+              // Paid but unconfirmed: leave checkout so nobody pays twice.
+              final cartCubit = context.read<CartCubit>();
+              Navigator.of(context).pushReplacement(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      MyPurchasesScreen(notice: strings.paymentPending),
+                ),
+              );
+              await cartCubit.load();
+              break;
             case CheckoutStatus.cancelled:
               AppSnackbar.showError(strings.paymentCancelled);
               context.read<CheckoutCubit>().reset();
               break;
             case CheckoutStatus.error:
-              AppSnackbar.showError(state.error ?? strings.paymentFailed);
+              AppSnackbar.showError(_failureMessage(state.failure));
               context.read<CheckoutCubit>().reset();
+              // The server may have corrected prices or removed designs.
+              await context.read<CartCubit>().load();
               break;
             case CheckoutStatus.idle:
             case CheckoutStatus.processing:
@@ -131,8 +190,8 @@ class _CheckoutViewState extends State<_CheckoutView> {
         builder: (context, checkout) {
           return Stack(
             children: [
-              _form(context, checkout.isProcessing),
-              if (checkout.isProcessing)
+              _form(context, checkout.isProcessing || _preparing),
+              if (checkout.isProcessing || _preparing)
                 Positioned.fill(
                   child: ColoredBox(
                     color: Colors.black.withValues(alpha: 0.3),

@@ -63,6 +63,32 @@ class _PaymentsFormState extends State<_PaymentsForm> {
     return null;
   }
 
+  /// Razorpay takes real money or not purely by the key's prefix, so a key saved
+  /// under the wrong mode is refused. Test mode may stay empty (demo checkout).
+  String? _validateKeyId(String? value) {
+    final strings = AppLocalization.strings;
+    final key = (value ?? '').trim();
+    if (_testMode) {
+      return key.isEmpty || key.startsWith('rzp_test_')
+          ? null
+          : strings.razorpayTestKeyInvalid;
+    }
+    return key.startsWith('rzp_live_') ? null : strings.razorpayLiveKeyInvalid;
+  }
+
+  /// A secret only works with its own Key ID, so it is needed for a new one.
+  String? _validateSecret(
+    String? value, {
+    required String keyId,
+    required String savedKeyId,
+    required bool secretAlreadySet,
+  }) {
+    if ((value ?? '').trim().isNotEmpty || keyId.trim().isEmpty) return null;
+    return secretAlreadySet && keyId.trim() == savedKeyId.trim()
+        ? null
+        : AppLocalization.strings.razorpaySecretRequired;
+  }
+
   /// A charge row: a title + on/off [Switch], and — only when enabled — the
   /// percentage input. When the switch is off the charge is not applied or
   /// shown in the user app. The percent value is preserved across toggles.
@@ -192,6 +218,7 @@ class _PaymentsFormState extends State<_PaymentsForm> {
                   keyHint: strings.razorpayTestKeyHint,
                   secretLabel: strings.razorpayTestSecretKey,
                   secretAlreadySet: state.config!.razorpayKeySecretTestSet,
+                  savedKeyId: state.config!.razorpayKeyIdTest,
                 )
               else
                 ..._modeCredentialFields(
@@ -203,6 +230,7 @@ class _PaymentsFormState extends State<_PaymentsForm> {
                   keyHint: strings.razorpayLiveKeyHint,
                   secretLabel: strings.razorpayLiveSecretKey,
                   secretAlreadySet: state.config!.razorpayKeySecretLiveSet,
+                  savedKeyId: state.config!.razorpayKeyIdLive,
                 ),
               const SizedBox(height: 16),
               _chargeToggleField(
@@ -284,9 +312,15 @@ class _PaymentsFormState extends State<_PaymentsForm> {
     required String keyHint,
     required String secretLabel,
     required bool secretAlreadySet,
+    required String savedKeyId,
   }) {
     return [
-      AppTextField(controller: keyController, label: keyLabel, hint: keyHint),
+      AppTextField(
+        controller: keyController,
+        label: keyLabel,
+        hint: keyHint,
+        validator: _validateKeyId,
+      ),
       const SizedBox(height: 16),
       AppTextField(
         controller: secretController,
@@ -295,6 +329,12 @@ class _PaymentsFormState extends State<_PaymentsForm> {
             ? strings.razorpaySecretSavedHint
             : strings.razorpaySecretHint,
         obscureText: _obscureSecret,
+        validator: (v) => _validateSecret(
+          v,
+          keyId: keyController.text,
+          savedKeyId: savedKeyId,
+          secretAlreadySet: secretAlreadySet,
+        ),
         prefixIcon: const Icon(Icons.key_outlined),
         suffixIcon: GestureDetector(
           onTap: () => setState(() => _obscureSecret = !_obscureSecret),
@@ -373,6 +413,31 @@ class _PaymentsFormState extends State<_PaymentsForm> {
         ? (double.tryParse(_gstController.text.trim()) ?? 0)
         : config.settings.gstPercent;
 
+    // The secret goes first: the server checks it with Razorpay, and a rejected
+    // key must not end up active for customers. It is encrypted server-side and
+    // never persisted client-side.
+    final secretController = _testMode
+        ? _testSecretController
+        : _liveSecretController;
+    final secret = secretController.text.trim();
+    if (secret.isNotEmpty) {
+      final secretOk = await cubit.setRazorpaySecret(
+        mode: _testMode ? 'test' : 'live',
+        keyId: (_testMode ? _testKeyController : _liveKeyController).text
+            .trim(),
+        secret: secret,
+      );
+      if (!context.mounted) return;
+      if (!secretOk) {
+        ResponsiveSnackbar.showError(
+          cubit.state.error ?? strings.error,
+          context,
+        );
+        return;
+      }
+      secretController.clear();
+    }
+
     final ok = await cubit.save(
       platformFeePercent: feePercent,
       gstPercent: gstPercent,
@@ -392,30 +457,6 @@ class _PaymentsFormState extends State<_PaymentsForm> {
     if (!context.mounted) return;
     if (!ok) {
       ResponsiveSnackbar.showError(cubit.state.error ?? strings.error, context);
-      return;
-    }
-
-    // If the admin entered a Secret Key for the active mode, store it securely
-    // via the Cloud Function (encrypted server-side, never persisted client-side).
-    final secretController = _testMode
-        ? _testSecretController
-        : _liveSecretController;
-    final secret = secretController.text.trim();
-    if (secret.isNotEmpty) {
-      final secretOk = await cubit.setRazorpaySecret(
-        mode: _testMode ? 'test' : 'live',
-        secret: secret,
-      );
-      if (!context.mounted) return;
-      if (secretOk) {
-        secretController.clear();
-        ResponsiveSnackbar.showSuccess(strings.razorpaySecretSaved, context);
-      } else {
-        ResponsiveSnackbar.showError(
-          cubit.state.error ?? strings.error,
-          context,
-        );
-      }
       return;
     }
 

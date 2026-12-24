@@ -60,14 +60,20 @@ class _WithItemsRepo implements NotificationsRepository {
 }
 
 void main() {
-  testWidgets('renders empty state when there are no notifications',
-      (tester) async {
+  testWidgets('renders empty state when there are no notifications', (
+    tester,
+  ) async {
     final cubit = NotificationCubit(repository: _EmptyRepo());
     cubit.start('u1');
 
-    await tester.pumpWidget(MaterialApp(
-      home: BlocProvider.value(value: cubit, child: const NotificationsScreen()),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: cubit,
+          child: const NotificationsScreen(),
+        ),
+      ),
+    );
     await tester.pump();
 
     expect(find.byType(NotificationsScreen), findsOneWidget);
@@ -79,9 +85,14 @@ void main() {
     final cubit = NotificationCubit(repository: _WithItemsRepo());
     cubit.start('u1');
 
-    await tester.pumpWidget(MaterialApp(
-      home: BlocProvider.value(value: cubit, child: const NotificationsScreen()),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: cubit,
+          child: const NotificationsScreen(),
+        ),
+      ),
+    );
     await tester.pump();
     await tester.pump();
 

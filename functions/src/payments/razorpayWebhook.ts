@@ -5,9 +5,12 @@
  * using RAZORPAY_WEBHOOK_SECRET (HMAC-SHA256), then handles events:
  *   - payment.captured / order.paid → finalizeOrder() (idempotent source of
  *     truth; safety net if the client dies mid-flow)
- *   - payment.failed               → mark order 'failed'
- *   - refund.processed             → mark order 'refunded' + decrement pending
- * Responds 200 quickly; non-2xx makes Razorpay retry.
+ *   - payment.failed               → mark order 'failed' (one ATTEMPT failed;
+ *                                    a later attempt can still pay the order)
+ *   - refund.processed             → mark order 'refunded', revoke the designs
+ *   - refund.failed                → back to 'paid', designs restored
+ * Responds 200 quickly; non-2xx makes Razorpay retry, and it DISABLES a webhook
+ * that keeps failing — so events that can never succeed are answered with 200.
  *
  * IMPORTANT: signature must be computed over the EXACT raw bytes Razorpay sent.
  * firebase-functions v2 exposes the unparsed buffer as `request.rawBody`.
@@ -17,13 +20,13 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { onRequest, type Request } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions/v2";
 
-import { ActivityType, Collections, OrderStatus } from "../config/constants";
+import { Collections, OrderStatus } from "../config/constants";
 import { RAZORPAY_WEBHOOK_SECRET } from "../config/secrets";
 import { db } from "../lib/firebase";
-import { loadPlatformConfig } from "../lib/razorpay";
-import { nowIso } from "../utils/dates";
-import { addActivity } from "../utils/activity";
-import { finalizeOrder } from "./finalizeOrder";
+import { loadInvoicePrefix } from "../lib/razorpay";
+import { finalizeOrder, OrderNotFoundError } from "./finalizeOrder";
+import { completeRefund, revertRefund } from "./refundCore";
+import { coversOrder, type PaymentLike } from "./settlePayment";
 import type { OrderDoc } from "./types";
 
 function verifyWebhookSignature(
@@ -52,40 +55,46 @@ async function markOrderFailed(orderId: string): Promise<void> {
   });
 }
 
-/**
- * Completes a refund: 'refund_initiated' → 'refunded'. Stats adjustments
- * (pendingRefunds--, statsDaily.refunds*) are owned by the onOrderWrite trigger
- * off this status transition — we only flip the status + log activity here.
- */
-async function completeRefund(orderId: string): Promise<void> {
-  const ref = db.collection(Collections.orders).doc(orderId);
-  const refundedAt = nowIso();
+async function handleCaptured(
+  orderId: string,
+  payment: PaymentLike,
+): Promise<void> {
+  const snap = await db.collection(Collections.orders).doc(orderId).get();
+  if (!snap.exists) throw new OrderNotFoundError(orderId);
+  if (!coversOrder(snap.data() as OrderDoc, payment)) {
+    logger.error(`Order ${orderId}: payment ${payment.id} amount mismatch`);
+    return;
+  }
+  await finalizeOrder(orderId, payment.id, await loadInvoicePrefix());
+}
 
-  const order = await db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists) return null;
-    const o = snap.data() as OrderDoc;
-    if (o.status !== OrderStatus.refundInitiated) return null; // idempotent
-    tx.update(ref, {
-      status: OrderStatus.refunded,
-      refundedAt,
-      "refund.status": OrderStatus.refunded,
-    });
-    return o;
+/** Only a full refund ends the order; a partial one keeps the designs. */
+async function handleRefunded(
+  orderId: string,
+  refund: { id: string; amount: number },
+): Promise<void> {
+  const snap = await db.collection(Collections.orders).doc(orderId).get();
+  if (!snap.exists) throw new OrderNotFoundError(orderId);
+  const order = snap.data() as OrderDoc;
+  if (Number(refund.amount) < order.totalAmount * 100) {
+    logger.warn(`Order ${orderId}: partial refund ${refund.id}, still paid`);
+    return;
+  }
+  await completeRefund(orderId, {
+    id: refund.id,
+    amountPaise: Number(refund.amount),
   });
-  if (!order) return;
+}
 
-  const refundAmount = order.refund?.amount ?? order.totalAmount;
-  const batch = db.batch();
-  addActivity(db, batch, {
-    type: ActivityType.refundCompleted,
-    message: `Refund completed for order ${orderId}`,
-    refId: orderId,
-    actorId: order.userId,
-    actorName: order.buyerName,
-    metadata: { amount: refundAmount },
-  });
-  await batch.commit();
+async function orderIdForPayment(
+  paymentId: string,
+): Promise<string | undefined> {
+  const snap = await db
+    .collection(Collections.orders)
+    .where("razorpayPaymentId", "==", paymentId)
+    .limit(1)
+    .get();
+  return snap.docs[0]?.id;
 }
 
 export const razorpayWebhook = onRequest(
@@ -104,7 +113,13 @@ export const razorpayWebhook = onRequest(
       return;
     }
 
-    const secret = RAZORPAY_WEBHOOK_SECRET.value();
+    const secret = RAZORPAY_WEBHOOK_SECRET.value().trim();
+    if (!secret) {
+      // An empty secret would accept signatures anyone can compute.
+      logger.error("razorpayWebhook: RAZORPAY_WEBHOOK_SECRET is not set");
+      res.status(500).send("Not configured");
+      return;
+    }
     if (!verifyWebhookSignature(rawBody, signature, secret)) {
       logger.warn("razorpayWebhook: signature verification failed");
       res.status(401).send("Invalid signature");
@@ -114,9 +129,11 @@ export const razorpayWebhook = onRequest(
     let event: {
       event?: string;
       payload?: {
-        payment?: { entity?: { order_id?: string; id?: string } };
+        payment?: { entity?: PaymentLike };
         order?: { entity?: { id?: string } };
-        refund?: { entity?: { id?: string } };
+        refund?: {
+          entity?: { id: string; amount: number; payment_id?: string };
+        };
       };
     };
     try {
@@ -128,20 +145,21 @@ export const razorpayWebhook = onRequest(
 
     const eventType = event.event ?? "";
     const paymentEntity = event.payload?.payment?.entity;
-    const orderId =
-      paymentEntity?.order_id ?? event.payload?.order?.entity?.id;
+    const refundEntity = event.payload?.refund?.entity;
 
     try {
+      const orderId =
+        paymentEntity?.order_id ||
+        event.payload?.order?.entity?.id ||
+        (refundEntity?.payment_id
+          ? await orderIdForPayment(refundEntity.payment_id)
+          : undefined);
+
       switch (eventType) {
         case "payment.captured":
         case "order.paid": {
           if (orderId && paymentEntity?.id) {
-            const platform = await loadPlatformConfig();
-            await finalizeOrder(
-              orderId,
-              paymentEntity.id,
-              platform.invoicePrefix,
-            );
+            await handleCaptured(orderId, paymentEntity);
           }
           break;
         }
@@ -151,10 +169,15 @@ export const razorpayWebhook = onRequest(
           }
           break;
         }
-        case "refund.processed":
-        case "refund.created": {
+        case "refund.processed": {
+          if (orderId && refundEntity) {
+            await handleRefunded(orderId, refundEntity);
+          }
+          break;
+        }
+        case "refund.failed": {
           if (orderId) {
-            await completeRefund(orderId);
+            await revertRefund(orderId);
           }
           break;
         }
@@ -163,6 +186,12 @@ export const razorpayWebhook = onRequest(
           logger.info(`razorpayWebhook: ignoring event ${eventType}`);
       }
     } catch (e: unknown) {
+      if (e instanceof OrderNotFoundError) {
+        // Another website/app on the same Razorpay account: not ours to handle.
+        logger.warn(`razorpayWebhook: ${eventType}: ${e.message}`);
+        res.status(200).send("ignored");
+        return;
+      }
       // Log and return 500 so Razorpay retries — finalize is idempotent.
       logger.error(`razorpayWebhook: handler error for ${eventType}`, e);
       res.status(500).send("Handler error");

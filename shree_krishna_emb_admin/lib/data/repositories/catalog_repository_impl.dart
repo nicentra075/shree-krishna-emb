@@ -100,4 +100,8 @@ class CatalogRepositoryImpl implements CatalogRepository {
   @override
   Future<Either<Failure, void>> deleteDesign(String id) =>
       _guard(() => _dataSource.deleteDesign(id));
+
+  @override
+  Future<Either<Failure, void>> protectDesignFiles() =>
+      _guard(_dataSource.protectDesignFiles);
 }

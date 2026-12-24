@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Shree Krishna Embroidery Launch Screen (Android 5.0+) -->
+<!-- Plain brand colour, matching the first frame of the Flutter splash. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Use the theme-matched background color -->
-    <item android:drawable="@drawable/ic_launcher_background" />
+    <item android:drawable="@color/brand_primary" />
 </layer-list>

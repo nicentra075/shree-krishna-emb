@@ -21,7 +21,7 @@ class MockCheckout implements CheckoutService {
       return CheckoutResult.ok(orderId: orderId);
     } catch (e, s) {
       AppLogger.logError('Mock checkout failed', error: e, stackTrace: s);
-      return CheckoutResult.fail(e.toString());
+      return CheckoutResult.fail(CheckoutFailure.generic);
     }
   }
 

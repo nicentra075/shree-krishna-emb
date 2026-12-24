@@ -18,10 +18,15 @@ class PlatformConfig {
   /// generic `razorpayKeyId` when the mode-specific key is absent.
   final String activeRazorpayKeyId;
 
+  /// Whether the admin saved the TEST key secret, i.e. the server can take test
+  /// payments through the real checkout flow.
+  final bool testSecretSet;
+
   const PlatformConfig({
     required this.settings,
     required this.paymentTestMode,
     required this.activeRazorpayKeyId,
+    this.testSecretSet = false,
   });
 
   double get platformFeePercent => settings.platformFeePercent;
@@ -75,6 +80,7 @@ class FirebasePlatformConfigDataSource implements PlatformConfigDataSource {
         settings: settings,
         paymentTestMode: testMode,
         activeRazorpayKeyId: activeKey,
+        testSecretSet: data['razorpayKeySecretTestSet'] as bool? ?? false,
       );
     } on FirebaseException catch (e) {
       throw ServerException(message: e.message ?? 'Failed to load settings');

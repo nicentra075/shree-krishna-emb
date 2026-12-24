@@ -24,7 +24,11 @@ class RankedRow {
 
 /// A single CSV line item (one order line).
 class ReportLineItem {
+  /// Order number as shown in the app, not the document id.
   final String orderId;
+
+  /// Placed in payment test mode, so no real money was received.
+  final bool isTest;
   final DateTime date;
   final String buyerName;
   final String buyerEmail;
@@ -37,6 +41,7 @@ class ReportLineItem {
 
   const ReportLineItem({
     required this.orderId,
+    required this.isTest,
     required this.date,
     required this.buyerName,
     required this.buyerEmail,
@@ -155,7 +160,8 @@ class FirebaseReportsDataSource implements ReportsDataSource {
 
           lineItems.add(
             ReportLineItem(
-              orderId: o.id,
+              orderId: o.displayId,
+              isTest: o.isTestOrder,
               date: o.createdAt,
               buyerName: o.buyerName,
               buyerEmail: o.buyerEmail,

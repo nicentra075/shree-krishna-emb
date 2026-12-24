@@ -4,6 +4,7 @@ import 'package:flutter_ui_toolbox/flutter_ui_toolbox.dart';
 import 'package:shree_krishna_design_system/shree_krishna_design_system.dart';
 import 'package:shree_krishna_emb/theme/app_theme.dart';
 import 'package:shree_krishna_emb/routes/app_routes.dart';
+import 'package:shree_krishna_emb/localisations/app_localization.dart';
 import 'package:shree_krishna_emb/bloc/auth/auth_bloc.dart';
 import 'package:shree_krishna_emb/bloc/auth/auth_event.dart';
 import 'package:shree_krishna_emb/bloc/auth/auth_state.dart';
@@ -80,6 +81,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         onBack: () => Navigator.of(context).pop(),
       ),
       body: BlocListener<AuthBloc, AuthState>(
+        // AuthBloc is shared, so screens lower in the stack hear every state
+        // too. Only the visible one may navigate or show messages.
+        listenWhen: (_, _) => ModalRoute.of(context)?.isCurrent ?? true,
         listener: (context, state) {
           if (state is AuthAuthenticated) {
             AppSnackbar.showSuccess('Phone verified successfully!');
@@ -89,6 +93,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                 AppRoutes.navigateToHome(context);
               }
             });
+          } else if (state is AuthPhoneOtpSent) {
+            // Resent code: the old verification id no longer matches it.
+            setState(() => _verificationId = state.verificationId);
           } else if (state is AuthNewPhoneUser) {
             AppRoutes.navigateToCompleteProfile(
               context,
@@ -97,6 +104,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                 user: state.user,
                 phoneNumber: state.phoneNumber,
               ),
+            );
+          } else if (state is AuthSuspended) {
+            AppSnackbar.showError(
+              AppLocalization.strings.accountSuspendedMessage,
             );
           } else if (state is AuthError) {
             AppSnackbar.showError(state.message);

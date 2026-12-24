@@ -2,7 +2,7 @@
 /// Cloud Functions. Layout contract: docs/integration/FIRESTORE_SCHEMA.md §3.
 ///
 /// PRIVATE paths (`source/`, `original/`) are never readable by clients —
-/// design files are delivered only via the `getDesignDownloadUrl` callable.
+/// design files are delivered only via the `getDesignDownloadLinks` callable.
 class StoragePaths {
   StoragePaths._();
 

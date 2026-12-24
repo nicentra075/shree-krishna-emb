@@ -1,4 +1,9 @@
-import { Timestamp, type Firestore, type WriteBatch } from "firebase-admin/firestore";
+import {
+  Timestamp,
+  type Firestore,
+  Transaction,
+  type WriteBatch,
+} from "firebase-admin/firestore";
 
 import { Collections } from "../config/constants";
 import { nowIso } from "./dates";
@@ -15,20 +20,20 @@ export interface ActivityEntry {
 }
 
 /**
- * Adds an activity-feed entry to a batch. `expireAt` is a native Timestamp
+ * Adds an activity-feed entry to a batch or transaction. `expireAt` is a native Timestamp
  * (createdAt + 30d) consumed by the Firestore TTL policy — intentionally
  * absent from the Dart ActivityModel.
  */
 export function addActivity(
   db: Firestore,
-  batch: WriteBatch,
+  batch: WriteBatch | Transaction,
   entry: ActivityEntry,
 ): void {
   const ref = db.collection(Collections.activity).doc();
   const expireAt = Timestamp.fromMillis(
     Date.now() + ACTIVITY_TTL_DAYS * 24 * 60 * 60 * 1000,
   );
-  batch.set(ref, {
+  const data = {
     type: entry.type,
     message: entry.message,
     refId: entry.refId ?? null,
@@ -37,5 +42,11 @@ export function addActivity(
     metadata: entry.metadata ?? {},
     createdAt: nowIso(),
     expireAt,
-  });
+  };
+  // Same call on both types; TypeScript cannot call the union directly.
+  if (batch instanceof Transaction) {
+    batch.set(ref, data);
+  } else {
+    batch.set(ref, data);
+  }
 }

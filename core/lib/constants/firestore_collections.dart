@@ -58,11 +58,14 @@ class CloudFunctionNames {
 
   static const String createRazorpayOrder = 'createRazorpayOrder';
   static const String verifyRazorpayPayment = 'verifyRazorpayPayment';
-  static const String getDesignDownloadUrl = 'getDesignDownloadUrl';
+  static const String claimFreeDesign = 'claimFreeDesign';
+  static const String getDesignDownloadLinks = 'getDesignDownloadLinks';
+  static const String protectDesignFiles = 'protectDesignFiles';
   static const String requestAdminOtp = 'requestAdminOtp';
   static const String verifyAdminOtp = 'verifyAdminOtp';
   static const String initiateRefund = 'initiateRefund';
   static const String setRazorpaySecret = 'setRazorpaySecret';
   static const String broadcastNotification = 'broadcastNotification';
   static const String refreshRoleClaim = 'refreshRoleClaim';
+  static const String deleteMyAccount = 'deleteMyAccount';
 }

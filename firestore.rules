@@ -119,7 +119,12 @@ service cloud.firestore {
         request.resource.data.name is string &&
         request.resource.data.name.size() > 0 &&
         request.resource.data.price is int &&
-        request.resource.data.price >= 0;
+        request.resource.data.price >= 0 &&
+        // Generated design code: required on create, never changed after.
+        (request.method == 'create'
+          ? request.resource.data.get('code', '').matches('^[A-Z]+-[0-9]{6}$')
+          : (resource.data.get('code', null) == null ||
+             request.resource.data.get('code', null) == resource.data.code));
       allow delete: if isAdmin() ||
         (isDesigner() && resource.data.authorId == request.auth.uid);
 
@@ -213,8 +218,9 @@ service cloud.firestore {
     // ==================== design file library (admin) ====================
     // Index docs for reusable downloadable design source files. Admin-managed;
     // read allowed for any authed user (Storage URLs are public anyway).
+    // Staff only: these documents hold direct links to paid files.
     match /design_files/{fileId} {
-      allow read: if isAuthed();
+      allow read: if isAdmin() || isDesigner();
       allow write: if isAdmin();
     }
 

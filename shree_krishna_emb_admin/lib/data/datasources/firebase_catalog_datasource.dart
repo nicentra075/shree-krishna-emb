@@ -1,9 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:shree_krishna_core/config/brand_config.dart';
+import 'package:shree_krishna_core/constants/firestore_collections.dart';
 import 'package:shree_krishna_emb_admin/core/errors/exceptions.dart';
 import 'package:shree_krishna_emb_admin/core/utils/app_logger.dart';
 import 'package:shree_krishna_emb_admin/data/models/category_model.dart';
 import 'package:shree_krishna_emb_admin/data/models/collection_model.dart';
 import 'package:shree_krishna_emb_admin/data/models/design_model.dart';
+import 'package:shree_krishna_emb_admin/domain/entities/design.dart';
 
 /// Design sort options for the designs query.
 enum DesignSort { popularity, newest, priceAsc, priceDesc }
@@ -34,6 +38,7 @@ abstract class CatalogDataSource {
   Future<DesignModel> createDesign(DesignModel design);
   Future<void> updateDesign(DesignModel design);
   Future<void> deleteDesign(String id);
+  Future<void> protectDesignFiles();
 }
 
 /// Firestore implementation. Like the user-list datasource, each collection is
@@ -41,9 +46,13 @@ abstract class CatalogDataSource {
 /// client-side; mutations invalidate the relevant cache.
 class FirebaseCatalogDataSource implements CatalogDataSource {
   final FirebaseFirestore _firestore;
+  final FirebaseFunctions _functions;
 
-  FirebaseCatalogDataSource({required FirebaseFirestore firestore})
-    : _firestore = firestore;
+  FirebaseCatalogDataSource({
+    required FirebaseFirestore firestore,
+    required FirebaseFunctions functions,
+  }) : _firestore = firestore,
+       _functions = functions;
 
   static const Duration _ttl = Duration(minutes: 2);
 
@@ -296,6 +305,23 @@ class FirebaseCatalogDataSource implements CatalogDataSource {
     }
   }
 
+  Future<String> _newDesignCode() => allocateDesignCode(
+    prefix: BrandConfig.current.designCodePrefix,
+    isTaken: _isCodeTaken,
+  );
+
+  Future<bool> _isCodeTaken(String code) async {
+    final byCode = _designsRef.where('code', isEqualTo: code);
+    try {
+      return (await byCode.limit(1).get()).docs.isNotEmpty;
+    } on FirebaseException catch (e) {
+      if (e.code != 'permission-denied') rethrow;
+      // Designers may only query other people's designs when they are active.
+      final active = byCode.where('status', isEqualTo: 'active').limit(1);
+      return (await active.get()).docs.isNotEmpty;
+    }
+  }
+
   @override
   Future<DesignModel> createDesign(DesignModel design) async {
     try {
@@ -303,6 +329,7 @@ class FirebaseCatalogDataSource implements CatalogDataSource {
       final withId = DesignModel.fromFirebaseJson({
         ...design.toFirebaseJson(),
         'id': ref.id,
+        'code': await _newDesignCode(),
       });
       await ref.set(withId.toFirebaseJson());
       _designs = null;
@@ -319,7 +346,10 @@ class FirebaseCatalogDataSource implements CatalogDataSource {
   @override
   Future<void> updateDesign(DesignModel design) async {
     try {
-      await _designsRef.doc(design.id).update(design.toFirebaseJson());
+      // The code is fixed once assigned; only designs without one get a code.
+      final data = design.toFirebaseJson()..remove('code');
+      if ((design.code ?? '').isEmpty) data['code'] = await _newDesignCode();
+      await _designsRef.doc(design.id).update(data);
       _designs = null;
     } on FirebaseException catch (e, s) {
       AppLogger.logError('updateDesign', error: e, stackTrace: s);
@@ -327,6 +357,19 @@ class FirebaseCatalogDataSource implements CatalogDataSource {
     } catch (e, s) {
       AppLogger.logError('updateDesign', error: e, stackTrace: s);
       throw ServerException(message: 'Unexpected error: $e');
+    }
+  }
+
+  @override
+  Future<void> protectDesignFiles() async {
+    try {
+      await _functions
+          .httpsCallable(CloudFunctionNames.protectDesignFiles)
+          .call<void>();
+      _designs = null;
+    } catch (e, s) {
+      AppLogger.logError('protectDesignFiles', error: e, stackTrace: s);
+      throw ServerException(message: 'Could not protect design files');
     }
   }
 

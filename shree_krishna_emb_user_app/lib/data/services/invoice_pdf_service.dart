@@ -4,31 +4,43 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:shree_krishna_core/shree_krishna_core.dart';
 
-/// Generates a GST-style invoice PDF for a paid order and opens the native
+/// Generates an invoice PDF for a paid order and opens the native
 /// share/save sheet (WS-B3).
 ///
 /// The PDF body is intentionally English-only: it is a financial document and
 /// the bundled PDF fonts don't cover Devanagari. UI strings around the button
 /// stay localized as usual.
 class InvoicePdfService {
-  /// Test-mode demo orders (`demo_<millis>` ids) store integer RUPEES while
-  /// live server orders store PAISE — normalize everything to paise.
-  int _toPaise(OrderModel order, int value) =>
-      order.id.startsWith('demo_') ? value * 100 : value;
+  /// GST appears only on orders it was charged on, so it returns by itself
+  /// once GST is enabled in the admin app.
+  static bool hasGst(OrderModel order) => order.gstAmount > 0;
+
+  /// "Tax invoice" is reserved for invoices that charge GST.
+  static String titleFor(OrderModel order) =>
+      hasGst(order) ? 'TAX INVOICE' : 'INVOICE';
+
+  static String fileNameFor(OrderModel order) {
+    final invoiceNumber = order.invoiceNumber ?? '';
+    final reference = invoiceNumber.isNotEmpty
+        ? invoiceNumber
+        : order.displayId.substring(1); // without the leading '#'
+    return 'invoice_${reference.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_')}.pdf';
+  }
 
   /// Default PDF fonts have no ₹ glyph, so amounts are prefixed "Rs.".
-  String _inr(int paise) => 'Rs. ${(paise / 100).toStringAsFixed(2)}';
+  /// Order amounts are whole rupees.
+  static String formatAmount(int rupees) => 'Rs. ${rupees.toStringAsFixed(2)}';
 
   Future<void> shareInvoice(OrderModel order, {required String appName}) async {
     final doc = pw.Document();
     final dateFormat = DateFormat('dd MMM yyyy');
     final issuedOn = order.paidAt ?? order.createdAt;
-    final invoiceRef = order.invoiceNumber ?? order.id;
+    final invoiceNumber = order.invoiceNumber ?? '';
 
-    final subtotal = _toPaise(order, order.itemsSubtotal);
-    final platformFee = _toPaise(order, order.platformFee);
-    final gst = _toPaise(order, order.gstAmount);
-    final total = _toPaise(order, order.totalAmount);
+    final subtotal = order.itemsSubtotal;
+    final platformFee = order.platformFee;
+    final gst = order.gstAmount;
+    final total = order.totalAmount;
 
     pw.Widget totalRow(String label, String value, {bool bold = false}) {
       final style = pw.TextStyle(
@@ -84,15 +96,20 @@ class InvoicePdfService {
                     crossAxisAlignment: pw.CrossAxisAlignment.end,
                     children: [
                       pw.Text(
-                        'TAX INVOICE',
+                        titleFor(order),
                         style: pw.TextStyle(
                           fontSize: 16,
                           fontWeight: pw.FontWeight.bold,
                         ),
                       ),
                       pw.SizedBox(height: 4),
+                      if (invoiceNumber.isNotEmpty)
+                        pw.Text(
+                          'Invoice No: $invoiceNumber',
+                          style: const pw.TextStyle(fontSize: 10),
+                        ),
                       pw.Text(
-                        'Invoice No: $invoiceRef',
+                        'Order ID: ${order.displayId}',
                         style: const pw.TextStyle(fontSize: 10),
                       ),
                       pw.Text(
@@ -151,7 +168,7 @@ class InvoicePdfService {
                       '${i + 1}',
                       order.items[i].title,
                       order.items[i].fileFormat,
-                      _inr(_toPaise(order, order.items[i].price)),
+                      formatAmount(order.items[i].price),
                     ],
                 ],
               ),
@@ -163,14 +180,18 @@ class InvoicePdfService {
                   width: 220,
                   child: pw.Column(
                     children: [
-                      totalRow('Subtotal', _inr(subtotal)),
+                      totalRow('Subtotal', formatAmount(subtotal)),
                       totalRow(
                         'Platform Fee (${order.platformFeePercent}%)',
-                        _inr(platformFee),
+                        formatAmount(platformFee),
                       ),
-                      totalRow('GST (${order.gstPercent}%)', _inr(gst)),
+                      if (hasGst(order))
+                        totalRow(
+                          'GST (${order.gstPercent}%)',
+                          formatAmount(gst),
+                        ),
                       pw.Divider(color: PdfColors.grey400),
-                      totalRow('Total', _inr(total), bold: true),
+                      totalRow('Total', formatAmount(total), bold: true),
                     ],
                   ),
                 ),
@@ -178,7 +199,7 @@ class InvoicePdfService {
               pw.SizedBox(height: 20),
               if ((order.razorpayPaymentId ?? '').isNotEmpty)
                 pw.Text(
-                  'Payment ID: ${order.razorpayPaymentId}',
+                  'Transaction ID: ${order.razorpayPaymentId}',
                   style: const pw.TextStyle(
                     fontSize: 9,
                     color: PdfColors.grey700,
@@ -202,10 +223,9 @@ class InvoicePdfService {
       ),
     );
 
-    final safeRef = invoiceRef.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
     await Printing.sharePdf(
       bytes: await doc.save(),
-      filename: 'invoice_$safeRef.pdf',
+      filename: fileNameFor(order),
     );
   }
 }

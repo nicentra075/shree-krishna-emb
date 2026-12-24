@@ -6,12 +6,17 @@ import { onDocumentWritten } from "firebase-functions/v2/firestore";
 
 import { Collections, Docs, NotificationType, OrderStatus } from "../config/constants";
 import { db } from "../lib/firebase";
+import { buyerLabel, purchaseAlertBody } from "./purchaseAlert";
 
 export const onOrderFinalized = onDocumentWritten(`${Collections.orders}/{orderId}`, async (event) => {
   const before = event.data?.before.data();
   const after = event.data?.after.data();
   if (!after) return;
-  const becamePaid = before?.status !== OrderStatus.paid && after.status === OrderStatus.paid;
+  // refund_initiated → paid is a failed refund, not a new purchase.
+  const becamePaid =
+    before?.status !== OrderStatus.paid &&
+    before?.status !== OrderStatus.refundInitiated &&
+    after.status === OrderStatus.paid;
   if (!becamePaid) return;
 
   const settings = await db.collection(Collections.config).doc(Docs.configNotifications).get();
@@ -19,12 +24,11 @@ export const onOrderFinalized = onDocumentWritten(`${Collections.orders}/{orderI
 
   const items: Array<Record<string, unknown>> = Array.isArray(after.items) ? after.items : [];
   const first = items[0] ?? {};
-  const designTitle = (first.title as string) ?? (first.name as string) ?? "an item";
-  const buyer = (after.buyerName as string) ?? "A user";
-  const total = typeof after.totalAmount === "number" ? after.totalAmount : 0;
-  const rupees = (total / 100).toFixed(total % 100 === 0 ? 0 : 2);
-  const body =
-    total > 0 ? `${designTitle} — ₹${rupees} by ${buyer}` : `${designTitle} (free) claimed by ${buyer}`;
+  const userId = typeof after.userId === "string" ? after.userId : "";
+  const profile = userId
+    ? (await db.collection(Collections.users).doc(userId).get()).data()
+    : undefined;
+  const body = purchaseAlertBody(after, buyerLabel(after, profile));
 
   await db.collection(Collections.adminNotifications).add({
     type: NotificationType.purchase,
@@ -33,7 +37,7 @@ export const onOrderFinalized = onDocumentWritten(`${Collections.orders}/{orderI
     data: {
       orderId: event.params.orderId,
       designId: (first.designId as string) ?? "",
-      userId: (after.userId as string) ?? "",
+      userId,
     },
     readBy: [],
     createdAt: new Date().toISOString(),

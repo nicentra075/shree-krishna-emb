@@ -2,7 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:web/web.dart' as web;
+import 'package:shree_krishna_emb_admin/core/utils/csv_download_stub.dart'
+    if (dart.library.js_interop) 'package:shree_krishna_emb_admin/core/utils/csv_download_web.dart';
 
 /// Lightweight CSV builder + browser download helper.
 ///
@@ -43,14 +44,7 @@ class CsvExporter {
       final bytes = utf8.encode(csv);
       final base64Data = base64Encode(bytes);
       final dataUrl = 'data:text/csv;charset=utf-8;base64,$base64Data';
-      final anchor = web.document.createElement('a') as web.HTMLAnchorElement
-        ..href = dataUrl
-        ..download = filename
-        ..style.display = 'none';
-      web.document.body?.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      return true;
+      return startDownload(dataUrl, filename);
     } catch (_) {
       return false;
     }

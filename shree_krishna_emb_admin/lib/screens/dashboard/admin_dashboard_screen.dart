@@ -28,6 +28,7 @@ import 'package:shree_krishna_emb_admin/screens/transactions/transactions_conten
 import 'package:shree_krishna_emb_admin/screens/user_management/desktop_user_list_view.dart';
 import 'package:shree_krishna_emb_admin/screens/user_management/mobile_user_list_view.dart';
 import 'package:shree_krishna_emb_admin/theme/app_theme.dart';
+import 'package:shree_krishna_emb_admin/widgets/brand_logo.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -303,6 +304,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   // App Bar Widget
   Widget _buildAppBar(bool isMobile) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
@@ -328,39 +330,49 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ),
             if (!isMobile) const SizedBox(width: 8),
             Expanded(
-              child: Container(
-                height: 44,
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: Colors.grey.withValues(alpha: 0.2),
-                    width: 1,
-                  ),
-                ),
-                child: TextField(
-                  // Acts as a launcher: tapping opens the global search dialog
-                  // (designs / categories / collections by name).
-                  readOnly: true,
-                  onTap: () => _openGlobalSearch(context),
-                  decoration: InputDecoration(
-                    hintText: AppLocalization.strings.searchPlaceholder,
-                    hintStyle: AppTextStyles.bodyMedium(
-                      color: Colors.grey.withValues(alpha: 0.5),
-                    ),
-                    prefixIcon: Icon(
-                      Icons.search,
-                      color: Colors.grey.withValues(alpha: 0.5),
-                      size: 20,
-                    ),
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
+              // Acts as a launcher: tapping opens the global search dialog
+              // (designs / categories / collections by name).
+              child: Semantics(
+                button: true,
+                child: Material(
+                  color: colorScheme.surfaceContainerLowest,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    side: BorderSide(
+                      color: colorScheme.onSurface.withValues(alpha: 0.38),
                     ),
                   ),
-                  style: AppTextStyles.bodyMedium(
-                    color: Theme.of(context).colorScheme.onSurface,
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => _openGlobalSearch(context),
+                    child: Container(
+                      height: 44,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.search,
+                            color: colorScheme.onSurface.withValues(
+                              alpha: 0.75,
+                            ),
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              AppLocalization.strings.searchPlaceholder,
+                              style: AppTextStyles.bodyMedium(
+                                color: colorScheme.onSurface.withValues(
+                                  alpha: 0.75,
+                                ),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -537,19 +549,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             padding: EdgeInsets.all(isMobile ? 20 : 16),
             child: Column(
               children: [
-                Container(
-                  width: 50,
-                  height: 50,
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryLight.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    Icons.spa,
-                    color: AppTheme.primaryLight,
-                    size: 28,
-                  ),
-                ),
+                const BrandLogo(size: 64),
                 const SizedBox(height: 12),
                 Text(
                   AppLocalization.strings.adminPanel,

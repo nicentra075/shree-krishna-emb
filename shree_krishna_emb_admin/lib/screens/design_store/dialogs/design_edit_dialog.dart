@@ -13,8 +13,10 @@ import 'package:shree_krishna_emb_admin/data/models/design_model.dart';
 import 'package:shree_krishna_emb_admin/domain/entities/design.dart';
 import 'package:shree_krishna_emb_admin/domain/repositories/user_list_repository.dart';
 import 'package:shree_krishna_emb_admin/l10n/app_localization.dart';
+import 'package:shree_krishna_emb_admin/l10n/locales/locale_base.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/widgets/collection_picker.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/widgets/design_file_field.dart';
+import 'package:shree_krishna_emb_admin/screens/design_store/widgets/form_section.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/widgets/image_picker_field.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/widgets/searchable_select.dart';
 import 'package:shree_krishna_emb_admin/theme/app_theme.dart';
@@ -29,7 +31,6 @@ class DesignEditDialog extends StatefulWidget {
 
 class _DesignEditDialogState extends State<DesignEditDialog> {
   late final TextEditingController _name;
-  late final TextEditingController _code;
   late final TextEditingController _author;
   late final TextEditingController _description;
   late final TextEditingController _price;
@@ -38,6 +39,10 @@ class _DesignEditDialogState extends State<DesignEditDialog> {
   late final TextEditingController _stitch;
   late final TextEditingController _height;
   late final TextEditingController _width;
+
+  final _formKey = GlobalKey<FormState>();
+  bool _submitted = false; // show errors only after the first save attempt
+  bool _saving = false;
 
   late List<String> _images;
   late List<String> _designFormats;
@@ -58,17 +63,14 @@ class _DesignEditDialogState extends State<DesignEditDialog> {
     super.initState();
     final d = widget.design;
     _name = TextEditingController(text: d?.name ?? '');
-    _code = TextEditingController(text: d?.code ?? '');
     _author = TextEditingController(text: d?.authorName ?? '');
     _description = TextEditingController(text: d?.description ?? '');
-    _price = TextEditingController(text: (d?.price ?? 0).toString());
-    _discount = TextEditingController(
-      text: (d?.discountAmount ?? 0).toString(),
-    );
+    _price = TextEditingController(text: _numText(d?.price));
+    _discount = TextEditingController(text: _numText(d?.discountAmount));
     _color = TextEditingController(text: d?.colorOrNeedleCount ?? '');
-    _stitch = TextEditingController(text: (d?.stitchCount ?? 0).toString());
-    _height = TextEditingController(text: (d?.height ?? 0).toString());
-    _width = TextEditingController(text: (d?.width ?? 0).toString());
+    _stitch = TextEditingController(text: _numText(d?.stitchCount));
+    _height = TextEditingController(text: _numText(d?.height));
+    _width = TextEditingController(text: _numText(d?.width));
     _images = List<String>.from(d?.images ?? const []);
     _designFormats = List<String>.from(d?.designFormats ?? const []);
     _designFiles = List<DesignFileRef>.from(d?.designFiles ?? const []);
@@ -134,13 +136,38 @@ class _DesignEditDialogState extends State<DesignEditDialog> {
 
   void _refresh() => setState(() {});
 
-  Widget _authorPicker(dynamic strings) {
+  /// Zero reads as "not filled in", so the field shows its hint instead.
+  static String _numText(int? value) =>
+      (value ?? 0) == 0 ? '' : value.toString();
+
+  String? _wholeNumber(String? value) {
+    final text = (value ?? '').trim();
+    if (text.isEmpty) return null;
+    final n = int.tryParse(text);
+    return n == null || n < 0 ? AppLocalization.strings.wholeNumberOnly : null;
+  }
+
+  String? _validatePrice(String? value) {
+    final error = _wholeNumber(value);
+    if (error != null) return error;
+    return (int.tryParse((value ?? '').trim()) ?? 0) == 0
+        ? AppLocalization.strings.priceRequired
+        : null;
+  }
+
+  String? _validateDiscount(String? value) {
+    final error = _wholeNumber(value);
+    if (error != null) return error;
+    final discount = int.tryParse((value ?? '').trim()) ?? 0;
+    final price = int.tryParse(_price.text.trim()) ?? 0;
+    return discount > 0 && discount >= price
+        ? AppLocalization.strings.discountTooHigh
+        : null;
+  }
+
+  Widget _authorPicker(LocaleStrings strings) {
     if (_lockedAuthor) {
-      return AppTextField(
-        label: strings.authorName,
-        controller: _author,
-        enabled: false,
-      );
+      return AppTextField(controller: _author, enabled: false);
     }
     final options = _authors
         .map(
@@ -151,7 +178,6 @@ class _DesignEditDialogState extends State<DesignEditDialog> {
         )
         .toList();
     return SearchableSelect(
-      label: strings.authorName,
       hint: strings.authorName,
       value: _authorId,
       options: options,
@@ -170,7 +196,6 @@ class _DesignEditDialogState extends State<DesignEditDialog> {
   void dispose() {
     for (final c in [
       _name,
-      _code,
       _author,
       _description,
       _price,
@@ -206,8 +231,8 @@ class _DesignEditDialogState extends State<DesignEditDialog> {
     // Widen on desktop; clamp to the available screen width with margins.
     final dialogWidth = screenSize.width < 740
         ? screenSize.width - 32
-        : (screenSize.width - 80).clamp(560.0, 820.0).toDouble();
-    final maxHeight = screenSize.height * 0.85;
+        : (screenSize.width - 80).clamp(560.0, 960.0).toDouble();
+    final maxHeight = screenSize.height * 0.9;
 
     return Dialog(
       backgroundColor: colorScheme.surface,
@@ -215,7 +240,7 @@ class _DesignEditDialogState extends State<DesignEditDialog> {
       child: Container(
         width: dialogWidth,
         constraints: BoxConstraints(maxHeight: maxHeight),
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(screenSize.width < 600 ? 16 : 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -232,28 +257,55 @@ class _DesignEditDialogState extends State<DesignEditDialog> {
             const SizedBox(height: 20),
             Flexible(
               child: SingleChildScrollView(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final twoColumn = constraints.maxWidth >= 700;
-                    final left = _leftColumn(strings, colorScheme);
-                    final right = _rightColumn(
-                      strings,
-                      colorScheme,
-                      collections,
-                      categories,
-                    );
-                    if (twoColumn) {
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                child: Form(
+                  key: _formKey,
+                  autovalidateMode: _submitted
+                      ? AutovalidateMode.onUserInteraction
+                      : AutovalidateMode.disabled,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final basic = _basicSection(strings, colorScheme);
+                      final organize = _organizeSection(
+                        strings,
+                        colorScheme,
+                        collections,
+                        categories,
+                      );
+                      final pricing = _pricingSection(strings, colorScheme);
+                      return Column(
                         children: [
-                          Expanded(child: Column(children: left)),
-                          const SizedBox(width: 24),
-                          Expanded(child: Column(children: right)),
+                          if (constraints.maxWidth >= 700)
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: basic),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Column(
+                                    children: [
+                                      organize,
+                                      const SizedBox(height: 16),
+                                      pricing,
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            )
+                          else ...[
+                            basic,
+                            const SizedBox(height: 16),
+                            organize,
+                            const SizedBox(height: 16),
+                            pricing,
+                          ],
+                          const SizedBox(height: 16),
+                          _filesSection(strings),
+                          const SizedBox(height: 16),
+                          _specsSection(strings, constraints.maxWidth >= 600),
                         ],
                       );
-                    }
-                    return Column(children: [...left, ...right]);
-                  },
+                    },
+                  ),
                 ),
               ),
             ),
@@ -262,15 +314,20 @@ class _DesignEditDialogState extends State<DesignEditDialog> {
               children: [
                 Expanded(
                   child: TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: Text(strings.cancel),
+                    onPressed: _saving ? null : () => Navigator.pop(context),
+                    child: Text(
+                      strings.cancel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: AppButton(
                     label: isCreate ? strings.create : strings.save,
-                    onPressed: () => _save(context, isCreate),
+                    isLoading: _saving,
+                    onPressed: _saving ? null : () => _save(context, isCreate),
                   ),
                 ),
               ],
@@ -281,250 +338,301 @@ class _DesignEditDialogState extends State<DesignEditDialog> {
     );
   }
 
-  /// Left column: images, name, code + author, description.
-  List<Widget> _leftColumn(dynamic strings, ColorScheme colorScheme) {
-    return [
-      // Images — upload / pick from library / manual
-      AppMultiImagePicker(
-        label: strings.designImages,
-        values: _images,
-        folder: 'designs',
-        onChanged: (v) => setState(() => _images = v),
-      ),
-      const SizedBox(height: 16),
-      AppTextField(
-        label: strings.designName,
-        hint: strings.designName,
-        controller: _name,
-      ),
-      const SizedBox(height: 16),
-      // Code + Author — both use an external label above the field (matching
-      // SearchableSelect) so the two columns line up cleanly at the top.
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  strings.code,
-                  style: AppTextStyles.labelSmall(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 6),
-                AppTextField(hint: 'ABC-001', controller: _code),
-              ],
-            ),
+  Widget _textField(
+    TextEditingController controller,
+    String hint, {
+    int maxLines = 1,
+    bool number = false,
+    String? Function(String?)? validator,
+  }) => AppTextField(
+    controller: controller,
+    hint: hint,
+    maxLines: maxLines,
+    keyboardType: number
+        ? TextInputType.number
+        : maxLines > 1
+        ? TextInputType.multiline
+        : TextInputType.text,
+    borderColor: fieldBorderColor(context),
+    validator: validator ?? (number ? _wholeNumber : null),
+  );
+
+  Widget _basicSection(LocaleStrings strings, ColorScheme colorScheme) {
+    return FormSection(
+      icon: Icons.info_outline,
+      title: strings.basicDetails,
+      children: [
+        AppMultiImagePicker(
+          label: strings.designImages,
+          values: _images,
+          folder: 'designs',
+          onChanged: (v) => setState(() => _images = v),
+        ),
+        const SizedBox(height: 16),
+        LabeledField(
+          label: strings.designName,
+          isRequired: true,
+          child: _textField(
+            _name,
+            strings.designNameHint,
+            validator: (v) =>
+                (v ?? '').trim().isEmpty ? strings.fieldRequired : null,
           ),
-          const SizedBox(width: 12),
-          Expanded(child: _authorPicker(strings)),
-        ],
-      ),
-      const SizedBox(height: 16),
-      AppTextField(
-        label: strings.descriptionLabel,
-        hint: strings.descriptionLabel,
-        controller: _description,
-        maxLines: 3,
-      ),
-    ];
+        ),
+        const SizedBox(height: 16),
+        _codeRow(strings, colorScheme),
+        const SizedBox(height: 16),
+        LabeledField(label: strings.authorName, child: _authorPicker(strings)),
+        const SizedBox(height: 16),
+        LabeledField(
+          label: strings.descriptionLabel,
+          child: _textField(_description, strings.descriptionHint, maxLines: 4),
+        ),
+      ],
+    );
   }
 
-  /// Right column: collection → category, pricing, formats + files, specs,
-  /// status.
-  List<Widget> _rightColumn(
-    dynamic strings,
+  /// The code is generated on save and can never be edited, so it is plain
+  /// text with a lock rather than a field.
+  Widget _codeRow(LocaleStrings strings, ColorScheme colorScheme) {
+    final code = widget.design?.code ?? '';
+    return LabeledField(
+      label: strings.code,
+      child: Row(
+        children: [
+          Icon(
+            Icons.lock_outline,
+            size: 16,
+            color: colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              code.isEmpty ? strings.designCodeAuto : code,
+              style: AppTextStyles.bodyMedium(
+                color: colorScheme.onSurface,
+                fontWeight: code.isEmpty ? FontWeight.w400 : FontWeight.w700,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _organizeSection(
+    LocaleStrings strings,
     ColorScheme colorScheme,
     List<CollectionModel> collections,
     List<CategoryModel> categories,
   ) {
-    return [
-      // Collection -> Category
-      CollectionPicker(
-        collections: collections,
-        value: _collectionId,
-        label: strings.selectCollection,
-        onChanged: (id) => setState(() {
-          _collectionId = id;
-          _categoryId = null; // reset dependent category
-        }),
-      ),
-      const SizedBox(height: 16),
-      CategoryPicker(
-        categories: categories,
-        value: _categoryId,
-        label: strings.selectCategory,
-        onChanged: (id) => setState(() => _categoryId = id),
-      ),
-      const SizedBox(height: 8),
-      // Pricing
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        title: Text(
-          strings.isFree,
-          style: AppTextStyles.labelMedium(),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+    return FormSection(
+      icon: Icons.folder_outlined,
+      title: strings.collectionAndStatus,
+      children: [
+        LabeledField(
+          label: strings.selectCollection,
+          isRequired: true,
+          error: _submitted && _collectionId == null
+              ? strings.fieldRequired
+              : null,
+          child: CollectionPicker(
+            collections: collections,
+            value: _collectionId,
+            onChanged: (id) => setState(() {
+              _collectionId = id;
+              _categoryId = null; // reset dependent category
+            }),
+          ),
         ),
-        value: _isFree,
-        activeThumbColor: AppTheme.primaryDark,
-        onChanged: (v) => setState(() => _isFree = v),
-      ),
-      if (!_isFree) ...[
-        Row(
-          children: [
-            Expanded(
-              child: AppTextField(
-                label: strings.price,
-                hint: '0',
-                controller: _price,
-                keyboardType: TextInputType.number,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: AppTextField(
-                label: strings.discountAmount,
-                hint: '0',
-                controller: _discount,
-                keyboardType: TextInputType.number,
-              ),
-            ),
-          ],
+        const SizedBox(height: 16),
+        LabeledField(
+          label: strings.selectCategory,
+          child: CategoryPicker(
+            categories: categories,
+            value: _categoryId,
+            onChanged: (id) => setState(() => _categoryId = id),
+          ),
         ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Text(
-              '${strings.finalPrice}: ',
-              style: AppTextStyles.labelMedium(
-                color: colorScheme.onSurfaceVariant,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            Text(
-              '₹$_finalPrice',
-              style: AppTextStyles.labelMedium(
-                color: AppTheme.primaryDark,
-                fontWeight: FontWeight.w700,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
+        const SizedBox(height: 16),
+        LabeledField(
+          label: strings.statusLabel,
+          child: _statusDropdown(colorScheme, strings),
         ),
       ],
-      const SizedBox(height: 16),
-      // Specs
-      AppTextField(
-        label: strings.colorOrNeedleCount,
-        hint: '9 needle',
-        controller: _color,
-      ),
-      const SizedBox(height: 16),
-      // Design formats (multi-select) + a downloadable source file per
-      // selected format (DST / EMB / DHE).
-      DesignFilesField(
-        formats: _designFormats,
-        files: _designFiles,
-        onFormatsChanged: (v) => setState(() => _designFormats = v),
-        onFilesChanged: (v) => setState(() => _designFiles = v),
-      ),
-      const SizedBox(height: 16),
-      Row(
-        children: [
-          Expanded(
-            child: AppTextField(
-              label: strings.stitchCount,
-              hint: '0',
-              controller: _stitch,
-              keyboardType: TextInputType.number,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: AppTextField(
-              label: strings.heightLabel,
-              hint: '0',
-              controller: _height,
-              keyboardType: TextInputType.number,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: AppTextField(
-              label: strings.widthLabel,
-              hint: '0',
-              controller: _width,
-              keyboardType: TextInputType.number,
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 16),
-      // Status
-      _statusDropdown(colorScheme, strings),
-    ];
+    );
   }
 
-  Widget _statusDropdown(ColorScheme colorScheme, dynamic strings) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _pricingSection(LocaleStrings strings, ColorScheme colorScheme) {
+    return FormSection(
+      icon: Icons.currency_rupee,
+      title: strings.pricingSection,
       children: [
-        Text(
-          strings.statusLabel,
-          style: AppTextStyles.labelSmall(color: colorScheme.onSurfaceVariant),
-        ),
-        const SizedBox(height: 6),
-        Container(
-          height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: colorScheme.outline.withValues(alpha: 0.3),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                strings.isFree,
+                style: AppTextStyles.labelMedium(
+                  color: colorScheme.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-          ),
-          alignment: Alignment.center,
-          child: DropdownButton<String>(
-            isExpanded: true,
-            underline: const SizedBox(),
-            value: _status,
-            dropdownColor: colorScheme.surface,
-            items: _statuses
-                .map(
-                  (s) => DropdownMenuItem(
-                    value: s,
-                    child: Text(
-                      s.replaceFirst(s[0], s[0].toUpperCase()),
-                      style: AppTextStyles.bodyMedium(
-                        color: colorScheme.onSurface,
-                      ),
-                    ),
+            Switch(
+              value: _isFree,
+              activeThumbColor: AppTheme.primaryDark,
+              onChanged: (v) => setState(() => _isFree = v),
+            ),
+          ],
+        ),
+        if (!_isFree) ...[
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: LabeledField(
+                  label: '${strings.price} (₹)',
+                  isRequired: true,
+                  child: _textField(
+                    _price,
+                    '0',
+                    number: true,
+                    validator: _validatePrice,
                   ),
-                )
-                .toList(),
-            onChanged: (s) => setState(() => _status = s ?? 'active'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: LabeledField(
+                  label: '${strings.discountAmount} (₹)',
+                  child: _textField(
+                    _discount,
+                    '0',
+                    number: true,
+                    validator: _validateDiscount,
+                  ),
+                ),
+              ),
+            ],
           ),
+          const SizedBox(height: 12),
+          Text(
+            '${strings.finalPrice}: ₹$_finalPrice',
+            style: AppTextStyles.bodyLarge(
+              color: AppTheme.primaryDark,
+              fontWeight: FontWeight.w700,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _filesSection(LocaleStrings strings) {
+    return FormSection(
+      icon: Icons.layers_outlined,
+      title: strings.designFiles,
+      subtitle: strings.designFilesHelp,
+      children: [
+        DesignFilesField(
+          formats: _designFormats,
+          files: _designFiles,
+          onFormatsChanged: (v) => setState(() => _designFormats = v),
+          onFilesChanged: (v) => setState(() => _designFiles = v),
         ),
       ],
+    );
+  }
+
+  Widget _specsSection(LocaleStrings strings, bool wide) {
+    final needle = LabeledField(
+      label: strings.colorOrNeedleCount,
+      child: _textField(_color, strings.needleCountHint),
+    );
+    final stitch = LabeledField(
+      label: strings.stitchCount,
+      child: _textField(_stitch, '0', number: true),
+    );
+    final height = LabeledField(
+      label: strings.heightLabel,
+      child: _textField(_height, '0', number: true),
+    );
+    final width = LabeledField(
+      label: strings.widthLabel,
+      child: _textField(_width, '0', number: true),
+    );
+    Widget row(List<Widget> fields) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < fields.length; i++) ...[
+          if (i > 0) const SizedBox(width: 12),
+          Expanded(child: fields[i]),
+        ],
+      ],
+    );
+    return FormSection(
+      icon: Icons.straighten,
+      title: strings.designSpecifications,
+      children: wide
+          ? [
+              row([needle, stitch, height, width]),
+            ]
+          : [
+              needle,
+              const SizedBox(height: 16),
+              stitch,
+              const SizedBox(height: 16),
+              row([height, width]),
+            ],
+    );
+  }
+
+  Widget _statusDropdown(ColorScheme colorScheme, LocaleStrings strings) {
+    return Container(
+      height: 48,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: fieldBorderColor(context)),
+      ),
+      alignment: Alignment.center,
+      child: DropdownButton<String>(
+        isExpanded: true,
+        underline: const SizedBox(),
+        value: _status,
+        dropdownColor: colorScheme.surface,
+        items: [
+          for (final s in _statuses)
+            DropdownMenuItem(
+              value: s,
+              child: Text(
+                s == 'active' ? strings.active : strings.inactive,
+                style: AppTextStyles.bodyMedium(color: colorScheme.onSurface),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+        ],
+        onChanged: (s) => setState(() => _status = s ?? 'active'),
+      ),
     );
   }
 
   Future<void> _save(BuildContext context, bool isCreate) async {
     final strings = AppLocalization.strings;
-    if (_name.text.trim().isEmpty) {
-      ResponsiveSnackbar.showError(strings.designName, context);
-      return;
-    }
-    if (_collectionId == null) {
-      ResponsiveSnackbar.showError(strings.selectCollection, context);
+    setState(() => _submitted = true);
+    final fieldsValid = _formKey.currentState!.validate();
+    if (!fieldsValid || _collectionId == null) {
+      ResponsiveSnackbar.showError(strings.checkHighlightedFields, context);
       return;
     }
     final cubit = context.read<DesignsCubit>();
@@ -532,7 +640,7 @@ class _DesignEditDialogState extends State<DesignEditDialog> {
     final model = DesignModel(
       id: existing?.id ?? 'new',
       name: _name.text.trim(),
-      code: _code.text.trim().isEmpty ? null : _code.text.trim(),
+      code: existing?.code, // generated and locked by the datasource
       images: _images,
       authorId: _authorId ?? existing?.authorId ?? 'platform',
       authorName: _author.text.trim().isEmpty ? null : _author.text.trim(),
@@ -558,13 +666,18 @@ class _DesignEditDialogState extends State<DesignEditDialog> {
       popularity: existing?.popularity ?? 0,
       createdAt: existing?.createdAt ?? DateTime.now(),
     );
+    setState(() => _saving = true);
     final err = isCreate
         ? await cubit.create(model)
         : await cubit.update(model);
     if (!context.mounted) return;
+    if (err != null) {
+      // Stay open so nothing the admin typed is lost.
+      setState(() => _saving = false);
+      ResponsiveSnackbar.showError(err, context);
+      return;
+    }
     Navigator.pop(context);
-    err == null
-        ? ResponsiveSnackbar.showSuccess(strings.success, context)
-        : ResponsiveSnackbar.showError(err, context);
+    ResponsiveSnackbar.showSuccess(strings.success, context);
   }
 }

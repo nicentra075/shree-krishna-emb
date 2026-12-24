@@ -19,11 +19,8 @@
  *
  * MONEY UNIT
  * ----------
- * All money in this codebase — designs.price, order amounts, Razorpay amounts —
- * is **int paise** (INR minor units; 14900 == ₹149.00). Razorpay's API also
- * uses paise natively, so amounts pass through 1:1 with NO ×100 conversion.
- * (See docs/integration/FIRESTORE_SCHEMA.md §1.) Order docs store paise to
- * match what the apps display.
+ * Design prices and order docs are integer **RUPEES**. Razorpay's API takes
+ * **paise**, so amounts are multiplied by 100 at the API call and nowhere else.
  */
 import Razorpay from "razorpay";
 
@@ -60,10 +57,52 @@ interface PlatformConfigDoc {
 }
 
 /**
- * Loads and validates `config/platform`. Throws if the doc or any required
+ * The publishable key id for a mode. Razorpay decides test-vs-real purely from
+ * the key, so a key of the wrong kind is refused: a test key in LIVE mode would
+ * hand out paid designs for fake payments, and a live key in TEST mode would
+ * charge real money.
+ */
+export function pickKeyId(
+  data: Pick<
+    PlatformConfigDoc,
+    "razorpayKeyId" | "razorpayKeyIdTest" | "razorpayKeyIdLive"
+  >,
+  testMode: boolean,
+): string {
+  const label = testMode ? "TEST" : "LIVE";
+  // `||`, not `??`: the admin panel saves a cleared field as "".
+  const keyId =
+    (testMode ? data.razorpayKeyIdTest : data.razorpayKeyIdLive)?.trim() ||
+    data.razorpayKeyId?.trim();
+  if (!keyId) {
+    throw new Error(`Razorpay ${label} Key ID is not set`);
+  }
+  const prefix = testMode ? "rzp_test_" : "rzp_live_";
+  if (!keyId.startsWith(prefix)) {
+    throw new Error(`Razorpay ${label} Key ID must start with ${prefix}`);
+  }
+  return keyId;
+}
+
+/** Readable text for a Razorpay SDK error (it rejects with a plain object). */
+export function razorpayErrorMessage(e: unknown): string {
+  const err = e as { error?: { description?: string }; message?: string };
+  return err?.error?.description || err?.message || "Unknown Razorpay error";
+}
+
+/** HTTP status Razorpay answered with; undefined when it never answered. */
+export function razorpayErrorStatus(e: unknown): number | undefined {
+  return (e as { statusCode?: number } | undefined)?.statusCode;
+}
+
+/**
+ * Loads and validates `config/platform`. Pass an order's own `paymentMode` to
+ * get the keys that order was created with. Throws if the doc or any required
  * field is missing — callers translate this into an HttpsError.
  */
-export async function loadPlatformConfig(): Promise<PlatformConfig> {
+export async function loadPlatformConfig(
+  mode?: "test" | "live",
+): Promise<PlatformConfig> {
   const snap = await db
     .collection(Collections.config)
     .doc(Docs.configPlatform)
@@ -88,25 +127,26 @@ export async function loadPlatformConfig(): Promise<PlatformConfig> {
   const platformFeePercent = feeEnabled && rawFeePercent > 0 ? rawFeePercent : 0;
   const gstPercent = gstEnabled && rawGstPercent > 0 ? rawGstPercent : 0;
 
-  const testMode = data.paymentTestMode !== false; // default safe: TEST
-  const keyId = testMode
-    ? data.razorpayKeyIdTest ?? data.razorpayKeyId
-    : data.razorpayKeyIdLive ?? data.razorpayKeyId;
-  if (!keyId) {
-    throw new Error(
-      `config/platform is missing the Razorpay publishable key id for ${
-        testMode ? "TEST" : "LIVE"
-      } mode`,
-    );
-  }
+  // Default safe: TEST.
+  const testMode = mode ? mode === "test" : data.paymentTestMode !== false;
+  const keyId = pickKeyId(data, testMode);
 
   return {
     platformFeePercent,
     gstPercent,
     paymentTestMode: testMode,
     keyId,
-    invoicePrefix: data.invoicePrefix ?? "SKE",
+    invoicePrefix: data.invoicePrefix || "SKE",
   };
+}
+
+/** Invoice prefix only — works even while the payment keys are misconfigured. */
+export async function loadInvoicePrefix(): Promise<string> {
+  const snap = await db
+    .collection(Collections.config)
+    .doc(Docs.configPlatform)
+    .get();
+  return (snap.data()?.invoicePrefix as string | undefined) || "SKE";
 }
 
 /**
@@ -144,7 +184,8 @@ export async function resolveKeySecret(testMode: boolean): Promise<string> {
   const modeSecret = testMode
     ? RAZORPAY_KEY_SECRET_TEST.value()
     : RAZORPAY_KEY_SECRET_LIVE.value();
-  const secret = modeSecret || RAZORPAY_KEY_SECRET.value();
+  // Trimmed: secrets piped in from a shell often end with a newline.
+  const secret = modeSecret.trim() || RAZORPAY_KEY_SECRET.value().trim();
   if (!secret) {
     throw new Error(
       `Razorpay key secret for ${testMode ? "TEST" : "LIVE"} mode is not set`,

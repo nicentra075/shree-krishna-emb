@@ -74,6 +74,11 @@ class AuthUnauthenticated extends AuthState {
   const AuthUnauthenticated();
 }
 
+/// Signed out because the user deleted their account.
+class AuthAccountDeleted extends AuthUnauthenticated {
+  const AuthAccountDeleted();
+}
+
 /// The account authenticated but has been suspended by an admin. The session
 /// has already been torn down; the UI should route to login with a message.
 class AuthSuspended extends AuthState {

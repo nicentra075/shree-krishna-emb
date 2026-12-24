@@ -1,20 +1,21 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shree_krishna_emb/core/utils/app_logger.dart';
 import 'package:shree_krishna_emb/data/services/checkout_service_factory.dart';
 import 'package:shree_krishna_emb/domain/entities/order_draft.dart';
 import 'package:shree_krishna_emb/domain/services/checkout_service.dart';
 
-enum CheckoutStatus { idle, processing, success, cancelled, error }
+enum CheckoutStatus { idle, processing, success, pending, cancelled, error }
 
 class CheckoutState extends Equatable {
   final CheckoutStatus status;
   final String? orderId;
-  final String? error;
+  final CheckoutFailure? failure;
 
   const CheckoutState({
     this.status = CheckoutStatus.idle,
     this.orderId,
-    this.error,
+    this.failure,
   });
 
   bool get isProcessing => status == CheckoutStatus.processing;
@@ -22,15 +23,15 @@ class CheckoutState extends Equatable {
   CheckoutState copyWith({
     CheckoutStatus? status,
     String? orderId,
-    String? error,
+    CheckoutFailure? failure,
   }) => CheckoutState(
     status: status ?? this.status,
     orderId: orderId,
-    error: error,
+    failure: failure,
   );
 
   @override
-  List<Object?> get props => [status, orderId, error];
+  List<Object?> get props => [status, orderId, failure];
 }
 
 /// Drives a single checkout attempt. Created per checkout screen (factory),
@@ -46,15 +47,17 @@ class CheckoutCubit extends Cubit<CheckoutState> {
     required OrderDraft draft,
     required bool paymentTestMode,
     required String razorpayKeyId,
+    required bool useServerInTestMode,
     required String businessName,
   }) async {
     if (state.isProcessing) return;
-    emit(state.copyWith(status: CheckoutStatus.processing, error: null));
+    emit(state.copyWith(status: CheckoutStatus.processing));
 
     _service?.dispose();
     final service = factory.create(
       paymentTestMode: paymentTestMode,
       razorpayKeyId: razorpayKeyId,
+      useServerInTestMode: useServerInTestMode,
       businessName: businessName,
     );
     _service = service;
@@ -62,9 +65,15 @@ class CheckoutCubit extends Cubit<CheckoutState> {
     final CheckoutResult result;
     try {
       result = await service.pay(draft);
-    } catch (e) {
+    } catch (e, s) {
+      AppLogger.logError('Checkout failed', error: e, stackTrace: s);
       if (isClosed) return;
-      emit(state.copyWith(status: CheckoutStatus.error, error: e.toString()));
+      emit(
+        state.copyWith(
+          status: CheckoutStatus.error,
+          failure: CheckoutFailure.generic,
+        ),
+      );
       return;
     }
 
@@ -73,10 +82,19 @@ class CheckoutCubit extends Cubit<CheckoutState> {
       emit(
         state.copyWith(status: CheckoutStatus.success, orderId: result.orderId),
       );
+    } else if (result.pending) {
+      emit(
+        state.copyWith(status: CheckoutStatus.pending, orderId: result.orderId),
+      );
     } else if (result.cancelled) {
       emit(state.copyWith(status: CheckoutStatus.cancelled));
     } else {
-      emit(state.copyWith(status: CheckoutStatus.error, error: result.error));
+      emit(
+        state.copyWith(
+          status: CheckoutStatus.error,
+          failure: result.failure ?? CheckoutFailure.generic,
+        ),
+      );
     }
   }
 

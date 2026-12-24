@@ -34,13 +34,33 @@ class OrderDraft extends Equatable {
 
   bool get isFree => total <= 0;
 
-  /// Razorpay `prefill` map built from the known buyer details, so the checkout
-  /// sheet (and UPI flow) doesn't prompt for email/phone again. Empty entries
-  /// are omitted.
-  Map<String, dynamic> get razorpayPrefill => <String, dynamic>{
-    if (buyerEmail.isNotEmpty) 'email': buyerEmail,
-    if (buyerPhone.isNotEmpty) 'contact': buyerPhone,
-  };
+  /// Razorpay options for the buyer details we already know: `prefill` supplies
+  /// them and `hidden` removes their fields, since prefilled fields alone are
+  /// still shown. Unknown details are left out so Razorpay asks for them.
+  Map<String, dynamic> get razorpayContactOptions {
+    final email = buyerEmail.trim();
+    final contact = _razorpayContact;
+    final prefill = <String, dynamic>{
+      if (email.isNotEmpty) 'email': email,
+      'contact': ?contact,
+    };
+    if (prefill.isEmpty) return const <String, dynamic>{};
+    return <String, dynamic>{
+      'prefill': prefill,
+      'hidden': <String, dynamic>{for (final key in prefill.keys) key: true},
+    };
+  }
+
+  /// [buyerPhone] as `+{country code}{number}`, or null when it isn't a usable
+  /// number: hiding a bad one would leave the buyer unable to correct it.
+  String? get _razorpayContact {
+    final phone = buyerPhone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (RegExp(r'^[0-9]{10}$').hasMatch(phone)) return '+91$phone';
+    final valid = phone.startsWith('+91')
+        ? RegExp(r'^\+91[0-9]{10}$')
+        : RegExp(r'^\+[0-9]{8,15}$');
+    return valid.hasMatch(phone) ? phone : null;
+  }
 
   /// Builds a draft from cart items and the platform fee/gst percentages.
   /// Mirrors the server fee formula (round each step) but in integer rupees.

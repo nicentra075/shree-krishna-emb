@@ -1,7 +1,9 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shree_krishna_core/errors/failures.dart';
+import 'package:shree_krishna_core/models/user_model.dart';
 import 'package:shree_krishna_emb/bloc/auth/auth_event.dart';
 import 'package:shree_krishna_emb/bloc/auth/auth_state.dart';
+import 'package:shree_krishna_emb/domain/repositories/auth_repository.dart';
 import 'package:shree_krishna_emb/domain/usecases/auth_usecases.dart';
 
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
@@ -14,6 +16,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final CompleteGoogleProfileUseCase completeGoogleProfileUseCase;
   final CompletePhoneProfileUseCase completePhoneProfileUseCase;
   final SignOutUseCase signOutUseCase;
+  final DeleteAccountUseCase deleteAccountUseCase;
   final GetCurrentUserUseCase getCurrentUserUseCase;
   final SendPasswordResetEmailUseCase sendPasswordResetEmailUseCase;
 
@@ -27,6 +30,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     required this.completeGoogleProfileUseCase,
     required this.completePhoneProfileUseCase,
     required this.signOutUseCase,
+    required this.deleteAccountUseCase,
     required this.getCurrentUserUseCase,
     required this.sendPasswordResetEmailUseCase,
   }) : super(const AuthInitial()) {
@@ -40,6 +44,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<CompleteGoogleProfileEvent>(_onCompleteGoogleProfile);
     on<CompletePhoneProfileEvent>(_onCompletePhoneProfile);
     on<SignOutEvent>(_onSignOut);
+    on<DeleteAccountEvent>(_onDeleteAccount);
     on<VerifyAccountStatusEvent>(_onVerifyAccountStatus);
     on<SendPasswordResetEmailEvent>(_onSendPasswordResetEmail);
   }
@@ -52,6 +57,23 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       emit(const AuthSuspended());
     } else {
       emit(AuthError(message: failure.message));
+    }
+  }
+
+  /// Emits the state for a signed-in [user]. Social and phone accounts are
+  /// created before the user fills in the missing details, so an account whose
+  /// details are still missing (e.g. the app was closed on that screen) goes
+  /// back to complete-profile instead of being treated as finished.
+  void _emitSignedIn(UserModel user, Emitter<AuthState> emit) {
+    bool isBlank(String? value) => value == null || value.trim().isEmpty;
+
+    switch (user.loginMethod) {
+      case 'google' || 'apple' when isBlank(user.phoneNumber):
+        emit(AuthNewGoogleUser(user: user));
+      case 'phone' when isBlank(user.name):
+        emit(AuthNewPhoneUser(user: user, phoneNumber: user.phoneNumber ?? ''));
+      default:
+        emit(AuthAuthenticated(user: user));
     }
   }
 
@@ -82,7 +104,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
     result.fold((failure) => emit(const AuthUnauthenticated()), (user) {
       if (user != null) {
-        emit(AuthAuthenticated(user: user));
+        _emitSignedIn(user, emit);
       } else {
         emit(const AuthUnauthenticated());
       }
@@ -121,34 +143,30 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     SignInWithGoogleEvent event,
     Emitter<AuthState> emit,
   ) async {
+    if (state is AuthLoading) return; // a sign-in is already running
     emit(const AuthLoading());
     final result = await signInWithGoogleUseCase();
 
-    result.fold((failure) => _emitAuthFailure(failure, emit), (authResult) {
-      if (authResult.isNewUser) {
-        emit(AuthNewGoogleUser(user: authResult.user));
-      } else {
-        emit(AuthAuthenticated(user: authResult.user));
-      }
-    });
+    result.fold(
+      (failure) => _emitAuthFailure(failure, emit),
+      (authResult) => _emitSignedIn(authResult.user, emit),
+    );
   }
 
   Future<void> _onSignInWithApple(
     SignInWithAppleEvent event,
     Emitter<AuthState> emit,
   ) async {
+    if (state is AuthLoading) return; // a sign-in is already running
     emit(const AuthLoading());
     final result = await signInWithAppleUseCase();
 
     // New Apple users take the same complete-profile route as Google users —
     // both are social sign-ins that still need a phone number.
-    result.fold((failure) => _emitAuthFailure(failure, emit), (authResult) {
-      if (authResult.isNewUser) {
-        emit(AuthNewGoogleUser(user: authResult.user));
-      } else {
-        emit(AuthAuthenticated(user: authResult.user));
-      }
-    });
+    result.fold(
+      (failure) => _emitAuthFailure(failure, emit),
+      (authResult) => _emitSignedIn(authResult.user, emit),
+    );
   }
 
   Future<void> _onSendPhoneOtp(
@@ -164,6 +182,16 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         emit(AuthError(message: failure.message));
       },
       (verificationId) {
+        if (verificationId == AuthRepository.instantVerificationId) {
+          add(
+            VerifyPhoneOtpEvent(
+              verificationId: verificationId,
+              smsCode: '',
+              phoneNumber: event.phoneNumber,
+            ),
+          );
+          return;
+        }
         emit(
           AuthPhoneOtpSent(
             verificationId: verificationId,
@@ -185,18 +213,10 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       phoneNumber: event.phoneNumber,
     );
 
-    result.fold((failure) => _emitAuthFailure(failure, emit), (authResult) {
-      if (authResult.isNewUser) {
-        emit(
-          AuthNewPhoneUser(
-            user: authResult.user,
-            phoneNumber: event.phoneNumber,
-          ),
-        );
-      } else {
-        emit(AuthAuthenticated(user: authResult.user));
-      }
-    });
+    result.fold(
+      (failure) => _emitAuthFailure(failure, emit),
+      (authResult) => _emitSignedIn(authResult.user, emit),
+    );
   }
 
   Future<void> _onCompleteGoogleProfile(
@@ -240,6 +260,22 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       (failure) => emit(AuthError(message: failure.message)),
       (_) => emit(const AuthUnauthenticated()),
     );
+  }
+
+  Future<void> _onDeleteAccount(
+    DeleteAccountEvent event,
+    Emitter<AuthState> emit,
+  ) async {
+    final previous = state;
+    if (previous is AuthLoading) return; // already running
+    emit(const AuthLoading());
+    final result = await deleteAccountUseCase();
+
+    result.fold((failure) {
+      emit(AuthError(message: failure.message));
+      // Still signed in, so keep showing the user's profile.
+      if (previous is AuthAuthenticated) emit(previous);
+    }, (_) => emit(const AuthAccountDeleted()));
   }
 
   Future<void> _onSendPasswordResetEmail(

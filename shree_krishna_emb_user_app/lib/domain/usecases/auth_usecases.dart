@@ -142,6 +142,17 @@ class SignOutUseCase {
   }
 }
 
+// Delete account
+class DeleteAccountUseCase {
+  final AuthRepository repository;
+
+  DeleteAccountUseCase(this.repository);
+
+  Future<Either<Failure, void>> call() {
+    return repository.deleteAccount();
+  }
+}
+
 // Get current user
 class GetCurrentUserUseCase {
   final AuthRepository repository;

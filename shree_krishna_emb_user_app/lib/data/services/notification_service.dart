@@ -1,10 +1,14 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shree_krishna_design_system/shree_krishna_design_system.dart';
 
 import '../../core/utils/global_navigator.dart';
 import '../../domain/repositories/fcm_token_repository.dart';
+import '../../domain/entities/design_download.dart';
+import '../../localisations/app_localization.dart';
 import '../../routes/app_routes.dart';
+import '../../theme/app_theme.dart';
 
 /// Background/terminated FCM handler. Must be a top-level function so it can
 /// be used as a Dart isolate entry point.
@@ -30,9 +34,19 @@ const AndroidNotificationChannel _channel = AndroidNotificationChannel(
 /// subscription) and routes notification taps to the right screen via
 /// [GlobalNavigator] + [AppRoutes].
 class NotificationService {
-  NotificationService({required this.tokenRepository});
+  NotificationService({
+    required this.tokenRepository,
+    required this.openDownloadFolder,
+  });
 
   final FcmTokenRepository tokenRepository;
+  final Future<bool> Function(String folder) openDownloadFolder;
+
+  static const String _folderPayloadPrefix = 'folder:';
+  static const int _downloadResultId = 71002;
+
+  /// The launch notification is reported on every call; act on it only once.
+  bool _launchHandled = false;
 
   static const String topicAllUsers = 'all_users';
 
@@ -47,12 +61,18 @@ class NotificationService {
     return (id is String && id.isNotEmpty) ? id : null;
   }
 
+  /// Pure: the download folder a notification payload should open, if any.
+  static String? downloadFolderFromPayload(String? payload) =>
+      payload != null && payload.startsWith(_folderPayloadPrefix)
+      ? payload.substring(_folderPayloadPrefix.length)
+      : null;
+
   /// Sets up local-notification display + foreground/background tap
   /// listeners. Call once during app startup.
   Future<void> init() async {
     await _local.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings('@drawable/ic_notification'),
         iOS: DarwinInitializationSettings(),
       ),
       onDidReceiveNotificationResponse: (response) =>
@@ -76,6 +96,13 @@ class NotificationService {
   Future<void> consumeInitialMessage() async {
     final initial = await _fm.getInitialMessage();
     if (initial != null) _route(initial.data);
+
+    if (_launchHandled) return;
+    _launchHandled = true;
+    final launch = await _local.getNotificationAppLaunchDetails();
+    if (launch?.didNotificationLaunchApp ?? false) {
+      _routeFromPayload(launch!.notificationResponse?.payload);
+    }
   }
 
   /// Registers this device for push after a successful login.
@@ -133,6 +160,7 @@ class NotificationService {
           channelDescription: _channel.description,
           importance: Importance.high,
           priority: Priority.high,
+          color: AppTheme.primaryDark,
         ),
         iOS: const DarwinNotificationDetails(),
       ),
@@ -142,10 +170,43 @@ class NotificationService {
 
   void _routeFromPayload(String? payload) {
     if (payload == null || payload.isEmpty) return;
+    final folder = downloadFolderFromPayload(payload);
+    if (folder != null) {
+      _openFolder(folder);
+      return;
+    }
     final context = GlobalNavigator.context;
     if (context != null) {
       AppRoutes.navigateToDesignDetail(context, payload);
     }
+  }
+
+  Future<void> _openFolder(String folder) async {
+    var opened = false;
+    try {
+      opened = await openDownloadFolder(folder);
+    } catch (_) {
+      // Falls through to telling the user where the files are.
+    }
+    if (!opened) {
+      AppSnackbar.showInfo(AppLocalization.strings.downloadSavedTo(folder));
+    }
+  }
+
+  /// Used on iOS only; Android shows its own from DesignDownloadWorker.
+  Future<void> showDownloadResult(DesignDownloadJob job, bool success) {
+    final strings = AppLocalization.strings;
+    return _local.show(
+      id: _downloadResultId,
+      title: success ? strings.downloadComplete : job.designName,
+      body: success
+          ? strings.downloadCompleteBody(job.designName)
+          : strings.downloadFailed,
+      notificationDetails: const NotificationDetails(
+        iOS: DarwinNotificationDetails(),
+      ),
+      payload: success ? '$_folderPayloadPrefix${job.folder}' : null,
+    );
   }
 
   void _route(Map<String, dynamic> data) {

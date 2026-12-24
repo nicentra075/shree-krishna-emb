@@ -119,8 +119,9 @@ class AdminNotificationTile extends StatelessWidget {
     AppNotificationType.newDesign => Icons.brush_outlined,
   };
 
+  // createdAt is stored in UTC; show it in the admin's own time zone.
   String _timestamp() =>
-      DateFormat('dd MMM, hh:mm a').format(notification.createdAt);
+      DateFormat('dd MMM, hh:mm a').format(notification.createdAt.toLocal());
 
   @override
   Widget build(BuildContext context) {

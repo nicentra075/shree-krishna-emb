@@ -7,14 +7,16 @@
  * Verifies the Razorpay client-side payment signature:
  *   expected = HMAC_SHA256(`${order_id}|${payment_id}`, KEY_SECRET)
  * compared in constant time against razorpay_signature. On mismatch →
- * HttpsError('failed-precondition'). On success → shared finalizeOrder()
- * (idempotent; the webhook is the parallel safety net).
+ * HttpsError('failed-precondition'). The payment is then read from Razorpay,
+ * captured if needed and checked against the order amount before the shared
+ * finalizeOrder() runs (idempotent; the webhook is the parallel safety net).
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { logger } from "firebase-functions/v2";
 
-import { Collections } from "../config/constants";
+import { Collections, OrderStatus } from "../config/constants";
 import {
   RAZORPAY_KEY_SECRET,
   RAZORPAY_KEY_SECRET_LIVE,
@@ -22,8 +24,18 @@ import {
   SECRETS_ENCRYPTION_KEY,
 } from "../config/secrets";
 import { db } from "../lib/firebase";
-import { loadPlatformConfig, resolveKeySecret } from "../lib/razorpay";
+import {
+  buildRazorpayClient,
+  loadPlatformConfig,
+  razorpayErrorMessage,
+  resolveKeySecret,
+} from "../lib/razorpay";
 import { finalizeOrder } from "./finalizeOrder";
+import {
+  coversOrder,
+  ensureCaptured,
+  type PaymentLike,
+} from "./settlePayment";
 import type { OrderDoc } from "./types";
 
 interface VerifyInput {
@@ -87,8 +99,8 @@ export const verifyRazorpayPayment = onCall(
       throw new HttpsError("permission-denied", "Not your order.");
     }
 
-    // Verify signature with the active-mode key secret.
-    const platform = await loadPlatformConfig();
+    // Use the keys the order was created with, even if the mode changed since.
+    const platform = await loadPlatformConfig(order.paymentMode);
     const keySecret = await resolveKeySecret(platform.paymentTestMode);
     const ok = verifySignature(orderId, paymentId, signature, keySecret);
     if (!ok) {
@@ -98,12 +110,54 @@ export const verifyRazorpayPayment = onCall(
       );
     }
 
+    // The signature proves the payment belongs to the order, not that the money
+    // was captured. Skip the lookup when the webhook already finished the order.
+    if (order.razorpayPaymentId !== paymentId) {
+      let payment: PaymentLike;
+      try {
+        const razorpay = await buildRazorpayClient(platform);
+        payment = await ensureCaptured(
+          razorpay,
+          await razorpay.payments.fetch(paymentId),
+        );
+      } catch (e: unknown) {
+        logger.error(
+          `verifyRazorpayPayment: ${orderId}: ${razorpayErrorMessage(e)}`,
+        );
+        throw new HttpsError(
+          "unavailable",
+          "Payment received but not confirmed yet.",
+        );
+      }
+      if (
+        payment.status !== "captured" ||
+        payment.order_id !== orderId ||
+        !coversOrder(order, payment)
+      ) {
+        logger.error(`verifyRazorpayPayment: ${orderId} not payable`, {
+          paymentId,
+          status: payment.status,
+          amount: payment.amount,
+        });
+        throw new HttpsError(
+          "failed-precondition",
+          "This payment does not complete the order.",
+        );
+      }
+    }
+
     // Idempotent finalize (verify + webhook share this core).
     const result = await finalizeOrder(
       orderId,
       paymentId,
       platform.invoicePrefix,
     );
+    if (result.status !== OrderStatus.paid) {
+      throw new HttpsError(
+        "failed-precondition",
+        "This order has been refunded.",
+      );
+    }
 
     return {
       success: true,

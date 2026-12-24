@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:animate_do/animate_do.dart';
+import 'package:shree_krishna_core/shree_krishna_core.dart';
 import 'package:shree_krishna_design_system/shree_krishna_design_system.dart';
 import 'package:shree_krishna_emb/bloc/splash/splash_bloc.dart';
 import 'package:shree_krishna_emb/bloc/auth/auth_bloc.dart';
@@ -8,11 +9,19 @@ import 'package:shree_krishna_emb/bloc/auth/auth_event.dart';
 import 'package:shree_krishna_emb/bloc/auth/auth_state.dart';
 import 'package:shree_krishna_emb/theme/app_theme.dart';
 import 'package:shree_krishna_emb/routes/app_routes.dart';
+import 'package:shree_krishna_emb/screens/auth/complete_profile_screen.dart';
 import 'package:shree_krishna_emb/core/di/service_locator.dart';
 import 'package:shree_krishna_emb/localisations/app_localization.dart';
 
 class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
+
+  /// Opens complete-profile on top of login, so back leads somewhere useful.
+  void _resumeProfile(BuildContext context, CompleteProfileArgs args) {
+    final navigator = Navigator.of(context);
+    AppRoutes.navigateToLogin(context);
+    navigator.pushNamed(AppRoutes.completeProfile, arguments: args);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -28,11 +37,34 @@ class SplashScreen extends StatelessWidget {
         ),
       ],
       child: BlocListener<SplashBloc, SplashState>(
-        listener: (context, state) {
+        listener: (context, state) async {
           if (state is SplashComplete) {
-            final authState = context.read<AuthBloc>().state;
+            final authBloc = context.read<AuthBloc>();
+            // On a slow network the session check can outlast the splash; wait
+            // for it so a signed-in user is not sent to the walkthrough.
+            var authState = authBloc.state;
+            if (authState is AuthLoading) {
+              authState = await authBloc.stream.firstWhere(
+                (s) => s is! AuthLoading,
+              );
+              if (!context.mounted) return;
+            }
             if (authState is AuthAuthenticated) {
               context.navigateToHome();
+            } else if (authState is AuthNewGoogleUser) {
+              _resumeProfile(
+                context,
+                CompleteProfileArgs(type: 'google', user: authState.user),
+              );
+            } else if (authState is AuthNewPhoneUser) {
+              _resumeProfile(
+                context,
+                CompleteProfileArgs(
+                  type: 'phone',
+                  user: authState.user,
+                  phoneNumber: authState.phoneNumber,
+                ),
+              );
             } else {
               context.navigateToWalkthrough();
             }
@@ -60,7 +92,7 @@ class SplashScreen extends StatelessWidget {
                             // Animated Logo
                             ZoomIn(
                               duration: const Duration(milliseconds: 800),
-                              child: _buildAnimatedLogo(),
+                              child: _buildAnimatedLogo(context),
                             ),
                             const SizedBox(height: 40),
 
@@ -245,34 +277,31 @@ class SplashScreen extends StatelessWidget {
     );
   }
 
-  /// Build animated logo with scale and glow effect
-  Widget _buildAnimatedLogo() {
+  /// Brand logo with a soft glow, sized to the screen width.
+  Widget _buildAnimatedLogo(BuildContext context) {
+    final size = (MediaQuery.sizeOf(context).width * 0.45).clamp(140.0, 220.0);
+    final logoAsset = BrandConfig.current.logoAsset;
+
     return Container(
-      width: 140,
-      height: 140,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
             color: AppTheme.primaryLight.withValues(alpha: 0.3),
-            blurRadius: 30,
-            spreadRadius: 5,
+            blurRadius: 40,
           ),
         ],
       ),
-      child: Container(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: AppTheme.primaryLight.withValues(alpha: 0.15),
-          border: Border.all(
-            color: AppTheme.primaryLight.withValues(alpha: 0.6),
-            width: 2.5,
-          ),
-        ),
-        child: Center(
-          child: Icon(Icons.spa, size: 70, color: AppTheme.primaryLight),
-        ),
-      ),
+      child: logoAsset == null
+          ? Icon(Icons.spa, size: size / 2, color: AppTheme.primaryLight)
+          : Image.asset(
+              logoAsset,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.medium,
+              excludeFromSemantics: true,
+            ),
     );
   }
 }

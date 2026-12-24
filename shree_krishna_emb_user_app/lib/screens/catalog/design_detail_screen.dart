@@ -4,16 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shree_krishna_core/shree_krishna_core.dart';
 import 'package:shree_krishna_design_system/shree_krishna_design_system.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:shree_krishna_emb/bloc/design_download/design_download_cubit.dart';
 import 'package:shree_krishna_emb/bloc/platform_config/platform_config_cubit.dart';
 import 'package:shree_krishna_emb/bloc/purchases/purchases_cubit.dart';
 import 'package:shree_krishna_emb/core/di/service_locator.dart';
 import 'package:shree_krishna_emb/data/datasources/firebase_catalog_query_datasource.dart';
-import 'package:shree_krishna_emb/data/datasources/firebase_order_writer.dart';
+import 'package:shree_krishna_emb/data/services/free_design_claimer.dart';
 import 'package:shree_krishna_emb/data/datasources/local_recently_viewed_store.dart';
 import 'package:shree_krishna_emb/domain/entities/order_draft.dart';
 import 'package:shree_krishna_emb/localisations/app_localization.dart';
 import 'package:shree_krishna_emb/screens/catalog/image_viewer_screen.dart';
+import 'package:shree_krishna_emb/screens/catalog/widgets/design_downloads_section.dart';
 import 'package:shree_krishna_emb/screens/catalog/widgets/related_designs_section.dart';
 import 'package:shree_krishna_emb/screens/catalog/widgets/reviews_section.dart';
 import 'package:shree_krishna_emb/screens/purchases/my_purchases_screen.dart';
@@ -198,11 +199,9 @@ class _DesignDetailScreenState extends State<DesignDetailScreen> {
                               }
                               return Padding(
                                 padding: const EdgeInsets.only(top: 20),
-                                child: _downloads(
-                                  d,
-                                  strings,
-                                  colorScheme,
-                                  owned: true,
+                                child: DesignDownloadsSection(
+                                  design: d,
+                                  cubit: getIt<DesignDownloadCubit>(),
                                 ),
                               );
                             },
@@ -400,115 +399,6 @@ class _DesignDetailScreenState extends State<DesignDetailScreen> {
     );
   }
 
-  Widget _downloads(
-    DesignDetail d,
-    dynamic strings,
-    ColorScheme colorScheme, {
-    bool owned = false,
-  }) {
-    // Downloads are enabled only for designs the user owns. Free designs become
-    // owned via "Get for Free"; until then their files stay hidden/locked.
-    final canDownload = owned;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          strings.designFiles,
-          style: AppTextStyles.bodyLarge(fontWeight: FontWeight.bold),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        const SizedBox(height: 10),
-        ...d.designFiles.map(
-          (f) => Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: colorScheme.outline.withValues(alpha: 0.3),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.insert_drive_file_outlined,
-                    color: AppTheme.primaryLight,
-                    size: 22,
-                  ),
-                  const SizedBox(width: 10),
-                  if (f.format.isNotEmpty) ...[
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppTheme.primaryLight.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        f.format,
-                        style: AppTextStyles.labelSmall(
-                          color: AppTheme.primaryLight,
-                          fontWeight: FontWeight.w700,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                  ],
-                  Expanded(
-                    child: Text(
-                      f.name.isEmpty ? f.format : f.name,
-                      style: AppTextStyles.bodyMedium(
-                        color: colorScheme.onSurface,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  canDownload
-                      ? AppButton(
-                          label: strings.download,
-                          leadingIcon: Icons.download_outlined,
-                          size: AppButtonSize.small,
-                          onPressed: () => _downloadFile(f.url),
-                        )
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.lock_outline,
-                              size: 16,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                strings.purchaseToDownload,
-                                style: AppTextStyles.labelSmall(
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   /// Sticky CTA reflecting ownership:
   ///  - owned        → "Owned" + a button to open My Purchases
   ///  - free         → "Get for Free" (writes a free purchase, then owned)
@@ -565,11 +455,20 @@ class _DesignDetailScreenState extends State<DesignDetailScreen> {
     );
   }
 
-  /// Records ownership for a free design via the client order writer (a paid
-  /// order with total 0 + purchase docs), then refreshes ownership.
+  /// Records ownership of a free design (a paid order with total 0 + purchase
+  /// doc), then refreshes ownership.
   Future<void> _claimFree(DesignDetail d) async {
     setState(() => _claimingFree = true);
-    final config = context.read<PlatformConfigCubit>().state;
+    // Reload the settings: the payment mode decides who may record the claim.
+    final configCubit = context.read<PlatformConfigCubit>();
+    await configCubit.load();
+    if (!mounted) return;
+    final config = configCubit.state;
+    if (config.status != PlatformConfigStatus.loaded) {
+      setState(() => _claimingFree = false);
+      AppSnackbar.showError(AppLocalization.strings.noInternetConnection);
+      return;
+    }
     final draft = OrderDraft.fromCart(
       items: [
         CartItemModel(
@@ -584,7 +483,10 @@ class _DesignDetailScreenState extends State<DesignDetailScreen> {
       gstPercent: config.gstPercent,
     );
     try {
-      await getIt<FirebaseOrderWriter>().writePaidOrder(draft);
+      await getIt<FreeDesignClaimer>().claim(
+        draft,
+        paymentTestMode: config.paymentTestMode,
+      );
       if (!mounted) return;
       await context.read<PurchasesCubit>().refresh();
       if (!mounted) return;
@@ -595,15 +497,5 @@ class _DesignDetailScreenState extends State<DesignDetailScreen> {
     } finally {
       if (mounted) setState(() => _claimingFree = false);
     }
-  }
-
-  Future<void> _downloadFile(String url) async {
-    final uri = Uri.tryParse(url);
-    if (uri == null) {
-      AppSnackbar.showError(AppLocalization.strings.error);
-      return;
-    }
-    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!ok) AppSnackbar.showError(AppLocalization.strings.error);
   }
 }

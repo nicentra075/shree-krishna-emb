@@ -15,6 +15,7 @@ import 'package:shree_krishna_emb_admin/l10n/app_localization.dart';
 import 'package:shree_krishna_emb_admin/screens/settings/widgets/broadcast_composer_section.dart';
 import 'package:shree_krishna_emb_admin/screens/settings/widgets/notification_settings_form.dart';
 import 'package:shree_krishna_emb_admin/screens/settings/widgets/payments_section.dart';
+import 'package:shree_krishna_emb_admin/widgets/brand_logo.dart';
 
 /// Settings CONTENT only (no Scaffold) so it can be embedded in the
 /// dashboard's content area next to the sidebar, like User Management,
@@ -31,6 +32,11 @@ class SettingsContentView extends StatefulWidget {
 class _SettingsContentViewState extends State<SettingsContentView>
     with SingleTickerProviderStateMixin {
   static const int _notificationsTabIndex = 2;
+
+  /// Demo-data seeder tab: hidden by default, and never available in release
+  /// builds. To show it, run with `--dart-define=SHOW_SEED_TAB=true`.
+  static const bool _showSeedTab =
+      kDebugMode && bool.fromEnvironment('SHOW_SEED_TAB');
 
   bool _seeding = false;
   late final TabController _tabController;
@@ -58,8 +64,7 @@ class _SettingsContentViewState extends State<SettingsContentView>
 
   int get _tabCount {
     if (!_policy.canConfigurePlatform) return 1;
-    // Demo-data seeder tab is a dev-only tool — hidden in release builds.
-    return kDebugMode ? 4 : 3;
+    return _showSeedTab ? 4 : 3;
   }
 
   @override
@@ -202,7 +207,7 @@ class _SettingsContentViewState extends State<SettingsContentView>
           if (_policy.canConfigurePlatform) ...[
             Tab(text: strings.settingsTabPayments),
             Tab(text: strings.settingsTabNotifications),
-            if (kDebugMode) Tab(text: strings.settingsTabSeed),
+            if (_showSeedTab) Tab(text: strings.settingsTabSeed),
           ],
         ],
       ),
@@ -534,15 +539,7 @@ class _SettingsContentViewState extends State<SettingsContentView>
       ),
       child: Row(
         children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: colorScheme.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(Icons.spa, color: colorScheme.primary, size: 20),
-          ),
+          const BrandLogo(size: 40),
           const SizedBox(width: 12),
           Expanded(
             child: Text(

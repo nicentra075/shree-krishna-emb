@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shree_krishna_core/shree_krishna_core.dart';
+import 'package:shree_krishna_emb/core/utils/app_logger.dart';
 import 'package:shree_krishna_emb/data/datasources/firebase_seller_datasource.dart';
 import 'package:shree_krishna_emb/data/datasources/local_recently_viewed_store.dart';
 import 'package:shree_krishna_emb/data/models/home_feed_model.dart';
@@ -46,8 +47,19 @@ class FirebaseHomeFeedDataSource implements HomeFeedDataSource {
     }
   }
 
+  /// Resolves one section, or null when the backend refuses to serve it, so a
+  /// single unreadable section can't blank the whole home screen. Any other
+  /// failure (e.g. network) still fails the load: a partial feed must not be
+  /// cached as if it were complete.
   Future<HomeSection?> _resolveSection(HomeSectionSpec spec) async {
-    final items = await _resolveItems(spec);
+    final List<HomeItem> items;
+    try {
+      items = await _resolveItems(spec);
+    } on FirebaseException catch (e) {
+      if (e.code != 'permission-denied') rethrow;
+      AppLogger.logError('Home section "${spec.id}" was refused', error: e);
+      return null;
+    }
     return HomeSection(
       id: spec.id,
       type: spec.type,
@@ -121,10 +133,31 @@ class FirebaseHomeFeedDataSource implements HomeFeedDataSource {
     return result;
   }
 
+  /// Fetches designs one by one, leaving out any the user may not read. The
+  /// rules only expose active designs, and a `whereIn` query that names a single
+  /// unpublished or deleted one is refused as a whole. Costs the same reads.
+  Future<Map<String, Map<String, dynamic>>> _fetchDesignsByIds(
+    List<String> ids,
+  ) async {
+    final result = <String, Map<String, dynamic>>{};
+    await Future.wait(
+      ids.toSet().map((id) async {
+        try {
+          final doc = await _firestore.collection('designs').doc(id).get();
+          final data = doc.data();
+          if (doc.exists && data != null) result[id] = data;
+        } on FirebaseException catch (e) {
+          if (e.code != 'permission-denied') rethrow;
+        }
+      }),
+    );
+    return result;
+  }
+
   Future<List<HomeItem>> _queryDesigns(HomeSectionSpec spec) async {
     // Hand-picked: show exactly the chosen designs, in the admin's order.
     if (spec.manual && spec.manualIds.isNotEmpty) {
-      final byId = await _fetchByIds('designs', spec.manualIds);
+      final byId = await _fetchDesignsByIds(spec.manualIds);
       return spec.manualIds
           .where((id) => byId[id]?['status'] == 'active')
           .map((id) => _designItem(id, byId[id]!))
@@ -256,12 +289,7 @@ class FirebaseHomeFeedDataSource implements HomeFeedDataSource {
   Future<List<HomeItem>> _recentDesigns(HomeSectionSpec spec) async {
     final ids = _recentStore.getIds().take(spec.limit).toList();
     if (ids.isEmpty) return const [];
-    // whereIn supports up to 30 ids; recently-viewed is capped well under that.
-    final snap = await _firestore
-        .collection('designs')
-        .where(FieldPath.documentId, whereIn: ids)
-        .get();
-    final byId = {for (final d in snap.docs) d.id: d.data()};
+    final byId = await _fetchDesignsByIds(ids);
     return ids
         .where((id) => byId.containsKey(id) && byId[id]!['status'] == 'active')
         .map((id) => _designItem(id, byId[id]!))

@@ -8,6 +8,7 @@ import 'package:shree_krishna_emb_admin/core/di/service_locator.dart';
 import 'package:shree_krishna_emb_admin/theme/app_theme.dart';
 import 'package:shree_krishna_emb_admin/l10n/app_localization.dart';
 import 'package:shree_krishna_emb_admin/core/utils/responsive_snackbar.dart';
+import 'package:shree_krishna_emb_admin/widgets/brand_logo.dart';
 
 class AdminLoginScreen extends StatefulWidget {
   const AdminLoginScreen({super.key});
@@ -182,94 +183,78 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
           // Content
           Align(
             alignment: .center,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                // Logo
-                ZoomIn(
-                  duration: const Duration(milliseconds: 800),
-                  child: Container(
-                    width: compact ? 80 : 100,
-                    height: compact ? 80 : 100,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppTheme.primaryLight.withValues(alpha: 0.3),
-                          blurRadius: 30,
-                          spreadRadius: 5,
-                        ),
-                      ],
-                    ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: compact ? 32 : 0),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  // Logo
+                  ZoomIn(
+                    duration: const Duration(milliseconds: 800),
                     child: Container(
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: AppTheme.primaryLight.withValues(alpha: 0.15),
-                        border: Border.all(
-                          color: AppTheme.primaryLight.withValues(alpha: 0.6),
-                          width: 2.5,
-                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppTheme.primaryLight.withValues(alpha: 0.3),
+                            blurRadius: 30,
+                          ),
+                        ],
                       ),
-                      child: Center(
-                        child: Icon(
-                          Icons.spa,
-                          size: compact ? 40 : 50,
-                          color: AppTheme.primaryLight,
-                        ),
-                      ),
+                      child: BrandLogo(size: compact ? 110 : 140),
                     ),
                   ),
-                ),
-                SizedBox(height: compact ? 32 : 48),
-                // Title
-                FadeInUp(
-                  duration: const Duration(milliseconds: 800),
-                  delay: const Duration(milliseconds: 200),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Text(
-                        strings.adminLoginTitle,
-                        style: AppTextStyles.displayMedium(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.5,
+                  SizedBox(height: compact ? 32 : 48),
+                  // Title
+                  FadeInUp(
+                    duration: const Duration(milliseconds: 800),
+                    delay: const Duration(milliseconds: 200),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Text(
+                          strings.adminLoginTitle,
+                          style: AppTextStyles.displayMedium(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.5,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
                         ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        strings.adminLoginSubtitle,
-                        style: AppTextStyles.headlineMedium(
-                          color: AppTheme.primaryLight.withValues(alpha: 0.9),
-                          fontWeight: FontWeight.w600,
+                        const SizedBox(height: 12),
+                        Text(
+                          strings.adminLoginSubtitle,
+                          style: AppTextStyles.headlineMedium(
+                            color: AppTheme.primaryLight.withValues(alpha: 0.9),
+                            fontWeight: FontWeight.w600,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
                         ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
-                ),
-                SizedBox(height: compact ? 32 : 48),
-                // Tagline
-                FadeInUp(
-                  duration: const Duration(milliseconds: 800),
-                  delay: const Duration(milliseconds: 400),
-                  child: Text(
-                    strings.adminLoginTagline,
-                    style: AppTextStyles.bodyMedium(
-                      color: AppTheme.primaryLight.withValues(alpha: 0.85),
+                      ],
                     ),
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
                   ),
-                ),
-              ],
+                  SizedBox(height: compact ? 32 : 48),
+                  // Tagline
+                  FadeInUp(
+                    duration: const Duration(milliseconds: 800),
+                    delay: const Duration(milliseconds: 400),
+                    child: Text(
+                      strings.adminLoginTagline,
+                      style: AppTextStyles.bodyMedium(
+                        color: AppTheme.primaryLight.withValues(alpha: 0.85),
+                      ),
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],

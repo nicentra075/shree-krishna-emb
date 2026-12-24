@@ -139,11 +139,25 @@ class FirebaseAdminAuthDataSource implements AdminAuthDataSource {
         role: userRole ?? '',
       );
     } on FirebaseAuthException catch (e) {
-      throw ServerException(
-        message: e.message ?? 'Firebase authentication error',
-      );
+      throw ServerException(message: _signInErrorMessage(e));
+    } on ServerException {
+      rethrow; // already user-readable (e.g. "Access denied")
     } catch (e) {
       throw ServerException(message: 'Unexpected error during sign in: $e');
+    }
+  }
+
+  String _signInErrorMessage(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'invalid-credential':
+      case 'INVALID_LOGIN_CREDENTIALS':
+      case 'user-not-found':
+      case 'wrong-password':
+        return 'Incorrect email or password';
+      case 'user-disabled':
+        return 'This user account has been disabled';
+      default:
+        return e.message ?? 'Firebase authentication error';
     }
   }
 

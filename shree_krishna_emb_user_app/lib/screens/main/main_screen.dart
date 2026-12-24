@@ -14,6 +14,7 @@ import 'package:shree_krishna_emb/localisations/app_localization.dart';
 import 'package:shree_krishna_emb/routes/app_routes.dart';
 import 'package:shree_krishna_emb/core/di/service_locator.dart';
 import 'package:shree_krishna_emb/data/services/notification_service.dart';
+import 'package:shree_krishna_emb/widgets/double_back_to_exit.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -24,7 +25,6 @@ class MainScreen extends StatefulWidget {
 
 class _MainScreenState extends State<MainScreen> {
   int _selectedBottomNav = 0;
-  DateTime? _lastBackPressTime;
   bool _consumedInitialMessage = false;
 
   @override
@@ -45,12 +45,7 @@ class _MainScreenState extends State<MainScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, result) async {
-        if (didPop) return;
-        await _onWillPop();
-      },
+    return DoubleBackToExit(
       child: Scaffold(
         backgroundColor: Theme.of(context).colorScheme.surface,
         appBar: _buildAppBar(context),
@@ -63,23 +58,6 @@ class _MainScreenState extends State<MainScreen> {
         ),
       ),
     );
-  }
-
-  /// Handle back button press
-  /// Shows toast on first press, exits app on second press within 2 seconds
-  Future<bool> _onWillPop() async {
-    final now = DateTime.now();
-    final isDoublePress =
-        _lastBackPressTime != null &&
-        now.difference(_lastBackPressTime!) < const Duration(seconds: 2);
-
-    if (!isDoublePress) {
-      _lastBackPressTime = now;
-      AppSnackbar.showError('Press back again to exit');
-      return false;
-    }
-
-    return true; // Allow app exit on second press
   }
 
   PreferredSizeWidget? _buildAppBar(BuildContext context) {
@@ -98,6 +76,10 @@ class _MainScreenState extends State<MainScreen> {
       default:
         screenName = AppLocalization.strings.home;
     }
+
+    // Brand brown in light mode, brand orange in dark mode.
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final isHomeTab = _selectedBottomNav == 0;
 
     return AppBar(
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -119,70 +101,40 @@ class _MainScreenState extends State<MainScreen> {
           duration: const Duration(milliseconds: 500),
           child: Text(
             screenName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: AppTextStyles.headlineMedium(
               fontWeight: FontWeight.bold,
-              color: AppTheme.primaryDark,
+              color: primaryColor,
             ),
           ),
         ),
       ),
+      // Search and cart belong to the Home tab only.
       actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: 12),
-          child: FadeInDown(
-            delay: const Duration(milliseconds: 300),
-            duration: const Duration(milliseconds: 500),
-            child: Center(
-              child: GestureDetector(
-                onTap: () => AppRoutes.navigateToSearch(context),
-                child: Icon(
-                  Icons.search,
-                  color: AppTheme.primaryDark,
-                  size: 24,
+        if (isHomeTab) ...[
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FadeInDown(
+              delay: const Duration(milliseconds: 300),
+              duration: const Duration(milliseconds: 500),
+              child: Center(
+                child: GestureDetector(
+                  onTap: () => AppRoutes.navigateToSearch(context),
+                  child: Icon(Icons.search, color: primaryColor, size: 24),
                 ),
               ),
             ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(right: 12),
-          child: FadeInDown(
-            delay: const Duration(milliseconds: 350),
-            duration: const Duration(milliseconds: 500),
-            child: Center(child: _buildCartAction(context)),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(right: 16),
-          child: FadeInDown(
-            delay: const Duration(milliseconds: 500),
-            duration: const Duration(milliseconds: 500),
-            child: Center(
-              child: GestureDetector(
-                onTap: () {
-                  // Navigate to Account screen
-                  setState(() {
-                    // Profile is tab index 2 now that My Work is Phase 2.
-                    _selectedBottomNav = 2;
-                  });
-                },
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryLight.withValues(alpha: 0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.person_outline,
-                    color: AppTheme.primaryLight,
-                    size: 18,
-                  ),
-                ),
-              ),
+          Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: FadeInDown(
+              delay: const Duration(milliseconds: 350),
+              duration: const Duration(milliseconds: 500),
+              child: Center(child: _buildCartAction(context)),
             ),
           ),
-        ),
+        ],
       ],
     );
   }
