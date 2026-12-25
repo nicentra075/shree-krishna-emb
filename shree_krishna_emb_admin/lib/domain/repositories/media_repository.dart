@@ -14,4 +14,10 @@ abstract class MediaRepository {
     void Function(double progress)? onProgress,
   });
   Future<Either<Failure, void>> delete(MediaAssetModel asset);
+
+  /// Contents of a stored file, given its link or its Storage path.
+  Future<Either<Failure, Uint8List>> download({String url, String path});
+
+  /// Deletes a stored file that has no library entry.
+  Future<Either<Failure, void>> deleteStored({String url, String path});
 }

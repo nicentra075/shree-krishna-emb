@@ -87,6 +87,12 @@ abstract class PlatformConfigDataSource {
     required String updatedBy,
   });
 
+  /// Lets buyers zoom designs they haven't purchased (or not).
+  Future<void> setZoomBeforePurchase({
+    required bool enabled,
+    required String updatedBy,
+  });
+
   /// Stores a Razorpay key *secret* for [mode] ('test' | 'live') securely via
   /// the `setRazorpaySecret` Cloud Function (admin-only). The plaintext secret
   /// is encrypted server-side and NEVER written to a client-readable location.
@@ -186,6 +192,29 @@ class FirebasePlatformConfigDataSource implements PlatformConfigDataSource {
     } catch (e, s) {
       AppLogger.logError('saveConfig', error: e, stackTrace: s);
       throw ServerException(message: 'Unexpected error: $e');
+    }
+  }
+
+  @override
+  Future<void> setZoomBeforePurchase({
+    required bool enabled,
+    required String updatedBy,
+  }) async {
+    try {
+      await _firestore.runTransaction((tx) async {
+        final data = (await tx.get(_doc)).data() ?? const <String, dynamic>{};
+        tx.set(_doc, {
+          'zoomBeforePurchase': enabled,
+          // The security rules require both percentages on this document.
+          if (data['platformFeePercent'] is! num) 'platformFeePercent': 0,
+          if (data['gstPercent'] is! num) 'gstPercent': 0,
+          'updatedAt': DateTime.now().toIso8601String(),
+          'updatedBy': updatedBy,
+        }, SetOptions(merge: true));
+      });
+    } on FirebaseException catch (e, s) {
+      AppLogger.logError('setZoomBeforePurchase', error: e, stackTrace: s);
+      throw ServerException(message: e.message ?? 'Failed to save the setting');
     }
   }
 

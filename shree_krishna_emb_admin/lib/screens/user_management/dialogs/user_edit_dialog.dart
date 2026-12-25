@@ -156,7 +156,7 @@ class _UserEditDialogState extends State<UserEditDialog> {
                 Text(
                   isCreateMode ? 'Add New User' : 'Edit User',
                   style: AppTextStyles.headlineMedium(
-                    color: AppTheme.primaryDark,
+                    color: Theme.of(context).colorScheme.primary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -293,7 +293,7 @@ class _UserEditDialogState extends State<UserEditDialog> {
                         Text(
                           'Designer Store Details',
                           style: AppTextStyles.labelMedium(
-                            color: AppTheme.primaryDark,
+                            color: Theme.of(context).colorScheme.primary,
                             fontWeight: FontWeight.w700,
                           ),
                           maxLines: 1,
@@ -389,7 +389,7 @@ class _UserEditDialogState extends State<UserEditDialog> {
                             Text(
                               'Account Status',
                               style: AppTextStyles.labelMedium(
-                                color: AppTheme.primaryDark,
+                                color: Theme.of(context).colorScheme.primary,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -452,7 +452,7 @@ class _UserEditDialogState extends State<UserEditDialog> {
                         child: Text(
                           'Cancel',
                           style: AppTextStyles.labelMedium(
-                            color: AppTheme.primaryDark,
+                            color: Theme.of(context).colorScheme.primary,
                             fontWeight: FontWeight.w600,
                           ),
                         ),

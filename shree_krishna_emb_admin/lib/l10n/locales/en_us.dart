@@ -946,4 +946,69 @@ class EnUSStrings implements LocaleStrings {
   String get discountTooHigh => 'Must be less than the price';
   @override
   String get checkHighlightedFields => 'Please check the highlighted fields';
+  @override
+  String get media => 'Media';
+  @override
+  String get images => 'Images';
+  @override
+  String get listView => 'List view';
+  @override
+  String get gridView => 'Grid view';
+  @override
+  String get coverImage => 'Cover';
+  @override
+  String get reorderImagesHint =>
+      'Drag an image onto another to change the order (on a phone, press and hold first). The first image is the cover.';
+  @override
+  String get searchMediaHint => 'Design code or file name';
+  @override
+  String get notUsed => 'Not used';
+  @override
+  String get usedIn => 'Used in';
+  @override
+  String get noMediaFound => 'Nothing found';
+  @override
+  String get downloadSaved => 'File downloaded';
+  @override
+  String get downloadFailed => 'Could not download the file. Please try again.';
+  @override
+  String get cannotDeleteMedia => 'This image is in use';
+  @override
+  String get deletePermanentMessage =>
+      'This deletes the file permanently and cannot be undone.';
+  @override
+  String get mediaUsesChanged =>
+      'Where this file is used has just changed, so nothing was deleted. Please check it and try again.';
+  @override
+  String get designZoom => 'Design Zoom';
+  @override
+  String get zoomBeforePurchase => 'Allow zoom before purchase';
+  @override
+  String get zoomBeforePurchaseHint =>
+      'When on, everyone can zoom into design images in the app. When off, only buyers who purchased a design can zoom into it.';
+  @override
+  String mediaUsedElsewhere(String places) =>
+      'Change the image in these places first, then delete it:\n\n$places';
+  @override
+  String deleteUsedImageMessage(String codes) =>
+      'It will also be removed from these designs: $codes';
+  @override
+  String deleteUsedFileMessage(String codes) =>
+      'It will also be removed from these designs: $codes. Customers who bought them will no longer be able to download this file.';
+  @override
+  String get refundId => 'Refund ID';
+  @override
+  String get copy => 'Copy';
+  @override
+  String get copied => 'Copied';
+  @override
+  String get notPaidYet => 'Not paid yet';
+  @override
+  String get paymentFailedNote => 'Payment failed';
+  @override
+  String get freeOrderNote => 'Free order';
+  @override
+  String get demoOrderNote => 'None for demo orders';
+  @override
+  String get notRecorded => 'Not recorded';
 }

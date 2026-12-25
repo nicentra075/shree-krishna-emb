@@ -40,87 +40,37 @@ class _MobileUserListViewState extends State<MobileUserListView> {
       children: [
         // Header
         Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Row(
             children: [
-              Text(
-                'User Management',
-                style: AppTextStyles.headlineMedium(
-                  color: AppTheme.primaryDark,
-                  fontWeight: FontWeight.w700,
+              Expanded(
+                child: AppTextField(
+                  controller: _searchController,
+                  hint: 'Search by name or email',
+                  prefixIcon: const Icon(Icons.search, size: 20),
+                  onChanged: (query) =>
+                      context.read<UserListBloc>().add(SearchUsersEvent(query)),
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
               ),
-              const SizedBox(height: 16),
-              // Search field and Add User button
-              Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF5F5F5),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: Colors.grey.withValues(alpha: 0.2),
-                        ),
-                      ),
-                      child: TextField(
-                        controller: _searchController,
-                        onChanged: (query) {
-                          context.read<UserListBloc>().add(
-                            SearchUsersEvent(query),
-                          );
-                        },
-                        decoration: InputDecoration(
-                          hintText: 'Search by name or email',
-                          hintStyle: AppTextStyles.bodyMedium(
-                            color: Colors.grey.withValues(alpha: 0.5),
-                          ),
-                          prefixIcon: Icon(
-                            Icons.search,
-                            color: Colors.grey.withValues(alpha: 0.5),
-                            size: 20,
-                          ),
-                          border: InputBorder.none,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                        ),
-                        style: AppTextStyles.bodyMedium(color: Colors.black87),
-                      ),
-                    ),
+              const SizedBox(width: 8),
+              IconButton.filled(
+                style: IconButton.styleFrom(
+                  backgroundColor: AppTheme.primaryDark,
+                  foregroundColor: Colors.white,
+                  fixedSize: const Size(48, 48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                  const SizedBox(width: 8),
-                  Container(
-                    height: 44,
-                    width: 44,
-                    decoration: BoxDecoration(
-                      color: AppTheme.primaryDark,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: IconButton(
-                      onPressed: () {
-                        showDialog(
-                          context: context,
-                          builder: (_) => BlocProvider.value(
-                            value: context.read<UserListBloc>(),
-                            child: const UserEditDialog(user: null),
-                          ),
-                        );
-                      },
-                      icon: const Icon(
-                        Icons.add,
-                        size: 20,
-                        color: Colors.white,
-                      ),
-                      tooltip: 'Add User',
-                    ),
+                ),
+                onPressed: () => showDialog(
+                  context: context,
+                  builder: (_) => BlocProvider.value(
+                    value: context.read<UserListBloc>(),
+                    child: const UserEditDialog(user: null),
                   ),
-                ],
+                ),
+                icon: const Icon(Icons.add),
+                tooltip: 'Add User',
               ),
             ],
           ),
@@ -156,7 +106,9 @@ class _MobileUserListViewState extends State<MobileUserListView> {
                         Text(
                           'Loading users...',
                           style: AppTextStyles.bodyMedium(
-                            color: AppTheme.textBrown.withValues(alpha: 0.6),
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -194,7 +146,7 @@ class _MobileUserListViewState extends State<MobileUserListView> {
                             ? 'No users match your search'
                             : 'No users found',
                         style: AppTextStyles.bodyMedium(
-                          color: AppTheme.textBrown.withValues(alpha: 0.6),
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                     );
@@ -202,14 +154,16 @@ class _MobileUserListViewState extends State<MobileUserListView> {
 
                   return SingleChildScrollView(
                     child: Padding(
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                       child: Column(
                         children: [
                           // Results info
                           Text(
                             '${state.users.length} of ${state.totalUsers} users',
                             style: AppTextStyles.labelSmall(
-                              color: AppTheme.textBrown.withValues(alpha: 0.6),
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -242,7 +196,12 @@ class _MobileUserListViewState extends State<MobileUserListView> {
     final statusColor = user.isActive ? activeColor : suspendedColor;
 
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 10),
+      color: colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: colorScheme.outline.withValues(alpha: 0.2)),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -312,9 +271,7 @@ class _MobileUserListViewState extends State<MobileUserListView> {
                       user.role[0],
                       user.role[0].toUpperCase(),
                     ),
-                    style: AppTextStyles.labelSmall(
-                      color: AppTheme.primaryDark,
-                    ),
+                    style: AppTextStyles.labelSmall(color: colorScheme.primary),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -342,8 +299,14 @@ class _MobileUserListViewState extends State<MobileUserListView> {
                       backgroundColor: AppTheme.primaryLight.withValues(
                         alpha: 0.2,
                       ),
-                      foregroundColor: AppTheme.primaryDark,
+                      foregroundColor: colorScheme.primary,
                       padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      textStyle: AppTextStyles.labelLarge(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     onPressed: () {
                       showDialog(
@@ -365,8 +328,8 @@ class _MobileUserListViewState extends State<MobileUserListView> {
                   Expanded(
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.primaryDark,
-                        side: BorderSide(color: AppTheme.primaryDark),
+                        foregroundColor: colorScheme.primary,
+                        side: BorderSide(color: colorScheme.primary),
                         padding: const EdgeInsets.symmetric(vertical: 10),
                       ),
                       onPressed: () {
@@ -444,7 +407,7 @@ class _MobileUserListViewState extends State<MobileUserListView> {
         Text(
           'Page ${state.currentPage} of ${state.totalPages}',
           style: AppTextStyles.bodySmall(
-            color: AppTheme.textBrown.withValues(alpha: 0.7),
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
         IconButton(

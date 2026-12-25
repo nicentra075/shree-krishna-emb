@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shree_krishna_design_system/shree_krishna_design_system.dart';
 import 'package:shree_krishna_emb_admin/bloc/design_store/categories_cubit.dart';
 import 'package:shree_krishna_emb_admin/bloc/design_store/collections_cubit.dart';
 import 'package:shree_krishna_emb_admin/bloc/design_store/designs_cubit.dart';
+import 'package:shree_krishna_emb_admin/core/constants/app_constants.dart';
 import 'package:shree_krishna_emb_admin/core/utils/responsive_snackbar.dart';
 import 'package:shree_krishna_emb_admin/data/datasources/firebase_catalog_datasource.dart';
 import 'package:shree_krishna_emb_admin/data/models/design_model.dart';
@@ -11,6 +13,7 @@ import 'package:shree_krishna_emb_admin/l10n/app_localization.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/dialogs/design_edit_dialog.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/widgets/catalog_scaffold.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/widgets/collection_picker.dart';
+import 'package:shree_krishna_emb_admin/screens/design_store/widgets/form_section.dart';
 import 'package:shree_krishna_emb_admin/theme/app_theme.dart';
 
 class DesignsView extends StatefulWidget {
@@ -22,6 +25,26 @@ class DesignsView extends StatefulWidget {
 
 class _DesignsViewState extends State<DesignsView> {
   final _searchController = TextEditingController();
+  bool _grid = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreLayout();
+  }
+
+  /// Opens in the layout (list or grid) the admin used last.
+  Future<void> _restoreLayout() async {
+    final prefs = await SharedPreferences.getInstance();
+    final grid = prefs.getBool(AppConstants.kDesignsGridView) ?? false;
+    if (mounted && grid != _grid) setState(() => _grid = grid);
+  }
+
+  Future<void> _setGrid(bool grid) async {
+    setState(() => _grid = grid);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(AppConstants.kDesignsGridView, grid);
+  }
 
   @override
   void dispose() {
@@ -41,6 +64,29 @@ class _DesignsViewState extends State<DesignsView> {
         final totalPages = all.isEmpty ? 1 : (all.length / pageSize).ceil();
         final page = state.page.clamp(1, totalPages).toInt();
         final items = all.skip((page - 1) * pageSize).take(pageSize).toList();
+        final layoutSwitch = SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: [
+            ButtonSegment(
+              value: false,
+              icon: const Icon(Icons.view_list_outlined),
+              tooltip: strings.listView,
+            ),
+            ButtonSegment(
+              value: true,
+              icon: const Icon(Icons.grid_view_outlined),
+              tooltip: strings.gridView,
+            ),
+          ],
+          selected: {_grid},
+          onSelectionChanged: (s) => _setGrid(s.first),
+        );
+        final search = AppTextField(
+          controller: _searchController,
+          hint: strings.search,
+          prefixIcon: const Icon(Icons.search, size: 18),
+          onChanged: (v) => context.read<DesignsCubit>().setSearch(v),
+        );
         return CatalogScaffold(
           addLabel: strings.addDesign,
           onAdd: () => _openDialog(context),
@@ -54,33 +100,10 @@ class _DesignsViewState extends State<DesignsView> {
           onPageChanged: (p) => context.read<DesignsCubit>().setPage(p),
           pageSize: pageSize,
           onPageSizeChanged: (n) => context.read<DesignsCubit>().setPageSize(n),
+          isGrid: _grid,
           headerLeading: [
-            SizedBox(
-              width: 220,
-              child: TextField(
-                controller: _searchController,
-                onChanged: (v) => context.read<DesignsCubit>().setSearch(v),
-                style: AppTextStyles.bodyMedium(color: colorScheme.onSurface),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: strings.search,
-                  hintStyle: AppTextStyles.bodyMedium(
-                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-                  ),
-                  prefixIcon: Icon(
-                    Icons.search,
-                    size: 18,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  filled: true,
-                  fillColor: colorScheme.surfaceContainerHighest,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-            ),
+            layoutSwitch,
+            SizedBox(width: 220, child: search),
             SizedBox(
               width: 180,
               child: _SortDropdown(
@@ -140,6 +163,24 @@ class _DesignsViewState extends State<DesignsView> {
                 ),
               ),
           ],
+          compactHeader: Row(
+            children: [
+              Expanded(child: search),
+              const SizedBox(width: 8),
+              _FilterButton(
+                active: state.collectionId != null || state.categoryId != null,
+                onPressed: () => _openFilters(context),
+              ),
+              IconButton(
+                tooltip: _grid ? strings.listView : strings.gridView,
+                icon: Icon(
+                  _grid ? Icons.view_list_outlined : Icons.grid_view_outlined,
+                ),
+                color: colorScheme.onSurfaceVariant,
+                onPressed: () => _setGrid(!_grid),
+              ),
+            ],
+          ),
           itemBuilder: (context, index) {
             final d = items[index];
             final priceText = d.isFree ? strings.free : '₹${d.finalPrice}';
@@ -147,6 +188,38 @@ class _DesignsViewState extends State<DesignsView> {
               if ((d.code ?? '').isNotEmpty) d.code,
               priceText,
             ].whereType<String>().join('  •  ');
+            if (_grid) {
+              return CatalogGridCard(
+                imageUrl: d.firstImageUrl,
+                title: d.name,
+                subtitle: subtitle,
+                badge: CatalogStatusBadge(isActive: d.status == 'active'),
+                onTap: () => _openDialog(context, design: d),
+                actions: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: strings.edit,
+                      icon: Icon(
+                        Icons.edit_outlined,
+                        size: 20,
+                        color: colorScheme.primary,
+                      ),
+                      onPressed: () => _openDialog(context, design: d),
+                    ),
+                    IconButton(
+                      tooltip: strings.delete,
+                      icon: Icon(
+                        Icons.delete_outline,
+                        size: 20,
+                        color: colorScheme.error,
+                      ),
+                      onPressed: () => _confirmDelete(context, d),
+                    ),
+                  ],
+                ),
+              );
+            }
             return CatalogListRow(
               imageUrl: d.firstImageUrl,
               title: d.name,
@@ -158,6 +231,25 @@ class _DesignsViewState extends State<DesignsView> {
           },
         );
       },
+    );
+  }
+
+  /// Sort, collection and category in a sheet, for phones.
+  void _openFilters(BuildContext context) {
+    final designs = context.read<DesignsCubit>();
+    final collections = context.read<CollectionsCubit>();
+    final categories = context.read<CategoriesCubit>();
+    AppBottomSheet.show<void>(
+      context,
+      title: AppLocalization.strings.filter,
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider.value(value: designs),
+          BlocProvider.value(value: collections),
+          BlocProvider.value(value: categories),
+        ],
+        child: _FilterSheet(onClear: _searchController.clear),
+      ),
     );
   }
 
@@ -210,6 +302,118 @@ class _DesignsViewState extends State<DesignsView> {
           BlocProvider.value(value: context.read<CategoriesCubit>()),
         ],
         child: DesignEditDialog(design: design),
+      ),
+    );
+  }
+}
+
+/// Opens the filters; a dot marks that some are set.
+class _FilterButton extends StatelessWidget {
+  final bool active;
+  final VoidCallback onPressed;
+  const _FilterButton({required this.active, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return IconButton(
+      tooltip: AppLocalization.strings.filter,
+      icon: Badge(
+        isLabelVisible: active,
+        smallSize: 8,
+        backgroundColor: colorScheme.primary,
+        child: const Icon(Icons.tune),
+      ),
+      color: active ? colorScheme.primary : colorScheme.onSurfaceVariant,
+      onPressed: onPressed,
+    );
+  }
+}
+
+class _FilterSheet extends StatelessWidget {
+  /// Runs with "Clear filters", to empty the search box as well.
+  final VoidCallback onClear;
+  const _FilterSheet({required this.onClear});
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalization.strings;
+    final cubit = context.read<DesignsCubit>();
+    return BlocBuilder<DesignsCubit, DesignsState>(
+      builder: (context, state) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              LabeledField(
+                label: strings.sortBy,
+                child: _SortDropdown(
+                  value: state.sort,
+                  onChanged: cubit.setSort,
+                ),
+              ),
+              const SizedBox(height: 12),
+              LabeledField(
+                label: strings.collections,
+                child: CollectionPicker(
+                  collections: context
+                      .watch<CollectionsCubit>()
+                      .state
+                      .collections,
+                  value: state.collectionId,
+                  includeAll: true,
+                  onChanged: cubit.setCollectionFilter,
+                ),
+              ),
+              const SizedBox(height: 12),
+              LabeledField(
+                label: strings.categories,
+                child: CategoryPicker(
+                  categories: context
+                      .watch<CategoriesCubit>()
+                      .state
+                      .categories
+                      .where(
+                        (c) =>
+                            state.collectionId == null ||
+                            c.collectionId == state.collectionId,
+                      )
+                      .toList(),
+                  value: state.categoryId,
+                  includeAll: true,
+                  onChanged: cubit.setCategoryFilter,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  if (state.hasFilters) ...[
+                    Expanded(
+                      child: AppButton(
+                        label: strings.clearFilters,
+                        variant: AppButtonVariant.ghost,
+                        size: AppButtonSize.small,
+                        onPressed: () {
+                          onClear();
+                          cubit.clearFilters();
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: AppButton(
+                      label: strings.applyChanges,
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

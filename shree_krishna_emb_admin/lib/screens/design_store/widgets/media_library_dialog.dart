@@ -88,7 +88,7 @@ class _MediaLibraryDialogState extends State<_MediaLibraryDialog> {
                     child: Text(
                       strings.mediaLibrary,
                       style: AppTextStyles.headlineMedium(
-                        color: AppTheme.primaryDark,
+                        color: Theme.of(context).colorScheme.primary,
                         fontWeight: FontWeight.w700,
                       ),
                       maxLines: 1,
@@ -206,7 +206,7 @@ class _MediaLibraryDialogState extends State<_MediaLibraryDialog> {
                         value: state.batchProgress,
                         minHeight: 6,
                         backgroundColor: colorScheme.surfaceContainerHighest,
-                        color: AppTheme.primaryDark,
+                        color: Theme.of(context).colorScheme.primary,
                       ),
                     ),
                   ],
@@ -362,7 +362,10 @@ class _MediaLibraryDialogState extends State<_MediaLibraryDialog> {
           Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppTheme.primaryDark, width: 3),
+              border: Border.all(
+                color: Theme.of(context).colorScheme.primary,
+                width: 3,
+              ),
               color: AppTheme.primaryDark.withValues(alpha: 0.18),
             ),
             child: const Align(

@@ -7,12 +7,12 @@ import 'package:shree_krishna_emb_admin/bloc/design_store/collections_cubit.dart
 import 'package:shree_krishna_emb_admin/bloc/design_store/designs_cubit.dart';
 import 'package:shree_krishna_emb_admin/bloc/admin_auth/admin_auth_bloc.dart';
 import 'package:shree_krishna_emb_admin/core/auth/access_policy.dart';
+import 'package:shree_krishna_emb_admin/core/utils/app_breakpoints.dart';
 import 'package:shree_krishna_emb_admin/l10n/app_localization.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/categories_view.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/collections_view.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/designs_view.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/home_layout_view.dart';
-import 'package:shree_krishna_emb_admin/theme/app_theme.dart';
 
 /// Design Store content (no Scaffold) — embedded in the dashboard content area
 /// like User Management / Settings. Tabs: Collections | Categories | Designs.
@@ -41,18 +41,19 @@ class DesignStoreContentView extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
-              child: Text(
-                strings.designStore,
-                style: AppTextStyles.headlineMedium(
-                  color: AppTheme.primaryDark,
-                  fontWeight: FontWeight.w900,
+            if (!AppBreakpoints.isMobile(context))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
+                child: Text(
+                  strings.designStore,
+                  style: AppTextStyles.headlineMedium(
+                    color: Theme.of(context).colorScheme.primary,
+                    fontWeight: FontWeight.w900,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
               ),
-            ),
             TabBar(
               isScrollable: true,
               labelColor: colorScheme.primary,

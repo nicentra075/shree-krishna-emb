@@ -38,6 +38,7 @@ class ReportLineItem {
   final String categoryName;
   final int price;
   final String invoiceNumber;
+  final String transactionId;
 
   const ReportLineItem({
     required this.orderId,
@@ -51,6 +52,7 @@ class ReportLineItem {
     required this.categoryName,
     required this.price,
     required this.invoiceNumber,
+    this.transactionId = '',
   });
 }
 
@@ -171,6 +173,7 @@ class FirebaseReportsDataSource implements ReportsDataSource {
               categoryName: item.categoryName,
               price: item.price,
               invoiceNumber: o.invoiceNumber ?? '',
+              transactionId: o.razorpayPaymentId ?? '',
             ),
           );
         }

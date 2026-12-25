@@ -29,6 +29,17 @@ class CategoriesView extends StatelessWidget {
         final totalPages = all.isEmpty ? 1 : (all.length / pageSize).ceil();
         final page = state.page.clamp(1, totalPages).toInt();
         final items = all.skip((page - 1) * pageSize).take(pageSize).toList();
+        final collectionFilter = CollectionPicker(
+          collections: collections,
+          value: state.collectionId,
+          includeAll: true,
+          onChanged: (id) =>
+              context.read<CategoriesCubit>().load(collectionId: id),
+        );
+        final statusFilter = _StatusFilterDropdown(
+          value: state.statusFilter,
+          onChanged: (f) => context.read<CategoriesCubit>().setStatusFilter(f),
+        );
         return CatalogScaffold(
           addLabel: strings.addCategory,
           onAdd: collections.isEmpty
@@ -50,25 +61,16 @@ class CategoriesView extends StatelessWidget {
           onPageSizeChanged: (n) =>
               context.read<CategoriesCubit>().setPageSize(n),
           headerLeading: [
-            SizedBox(
-              width: 240,
-              child: CollectionPicker(
-                collections: collections,
-                value: state.collectionId,
-                includeAll: true,
-                onChanged: (id) =>
-                    context.read<CategoriesCubit>().load(collectionId: id),
-              ),
-            ),
-            SizedBox(
-              width: 180,
-              child: _StatusFilterDropdown(
-                value: state.statusFilter,
-                onChanged: (f) =>
-                    context.read<CategoriesCubit>().setStatusFilter(f),
-              ),
-            ),
+            SizedBox(width: 240, child: collectionFilter),
+            SizedBox(width: 180, child: statusFilter),
           ],
+          compactHeader: Row(
+            children: [
+              Expanded(flex: 3, child: collectionFilter),
+              const SizedBox(width: 8),
+              Expanded(flex: 2, child: statusFilter),
+            ],
+          ),
           itemBuilder: (context, index) {
             final c = items[index];
             final collectionName = collections
@@ -253,7 +255,7 @@ class _CategoryEditDialogState extends State<_CategoryEditDialog> {
               Text(
                 isCreate ? strings.addCategory : strings.editCategory,
                 style: AppTextStyles.headlineMedium(
-                  color: AppTheme.primaryDark,
+                  color: Theme.of(context).colorScheme.primary,
                   fontWeight: FontWeight.w700,
                 ),
               ),

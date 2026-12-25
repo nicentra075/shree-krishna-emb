@@ -15,6 +15,10 @@ class PlatformSettingsEntity extends Equatable {
   final bool platformFeeEnabled;
   final bool gstEnabled;
 
+  /// Whether buyers may pinch-zoom design images they haven't purchased.
+  /// Owners can always zoom. Default false (anti-piracy).
+  final bool zoomBeforePurchase;
+
   /// Razorpay PUBLISHABLE key id (test/live) — safe on clients,
   /// rotatable without an app release.
   final String razorpayKeyId;
@@ -31,6 +35,7 @@ class PlatformSettingsEntity extends Equatable {
     this.gstPercent = 0,
     this.platformFeeEnabled = true,
     this.gstEnabled = true,
+    this.zoomBeforePurchase = false,
     this.razorpayKeyId = '',
     this.supportEmail = '',
     this.invoicePrefix = 'SKE',
@@ -47,6 +52,7 @@ class PlatformSettingsEntity extends Equatable {
     gstPercent,
     platformFeeEnabled,
     gstEnabled,
+    zoomBeforePurchase,
     razorpayKeyId,
     supportEmail,
     invoicePrefix,
@@ -62,6 +68,7 @@ class PlatformSettingsEntity extends Equatable {
     double? gstPercent,
     bool? platformFeeEnabled,
     bool? gstEnabled,
+    bool? zoomBeforePurchase,
     String? razorpayKeyId,
     String? supportEmail,
     String? invoicePrefix,
@@ -76,6 +83,7 @@ class PlatformSettingsEntity extends Equatable {
       gstPercent: gstPercent ?? this.gstPercent,
       platformFeeEnabled: platformFeeEnabled ?? this.platformFeeEnabled,
       gstEnabled: gstEnabled ?? this.gstEnabled,
+      zoomBeforePurchase: zoomBeforePurchase ?? this.zoomBeforePurchase,
       razorpayKeyId: razorpayKeyId ?? this.razorpayKeyId,
       supportEmail: supportEmail ?? this.supportEmail,
       invoicePrefix: invoicePrefix ?? this.invoicePrefix,
@@ -95,6 +103,7 @@ class PlatformSettingsModel extends PlatformSettingsEntity {
     super.gstPercent,
     super.platformFeeEnabled,
     super.gstEnabled,
+    super.zoomBeforePurchase,
     super.razorpayKeyId,
     super.supportEmail,
     super.invoicePrefix,
@@ -112,6 +121,7 @@ class PlatformSettingsModel extends PlatformSettingsEntity {
       // Default true when absent so existing configs keep charging as before.
       platformFeeEnabled: json['platformFeeEnabled'] as bool? ?? true,
       gstEnabled: json['gstEnabled'] as bool? ?? true,
+      zoomBeforePurchase: json['zoomBeforePurchase'] as bool? ?? false,
       razorpayKeyId: json['razorpayKeyId'] as String? ?? '',
       supportEmail: json['supportEmail'] as String? ?? '',
       invoicePrefix: json['invoicePrefix'] as String? ?? 'SKE',
@@ -131,6 +141,7 @@ class PlatformSettingsModel extends PlatformSettingsEntity {
       'gstPercent': gstPercent,
       'platformFeeEnabled': platformFeeEnabled,
       'gstEnabled': gstEnabled,
+      'zoomBeforePurchase': zoomBeforePurchase,
       'razorpayKeyId': razorpayKeyId,
       'supportEmail': supportEmail,
       'invoicePrefix': invoicePrefix,
@@ -153,6 +164,7 @@ class PlatformSettingsModel extends PlatformSettingsEntity {
       gstPercent: entity.gstPercent,
       platformFeeEnabled: entity.platformFeeEnabled,
       gstEnabled: entity.gstEnabled,
+      zoomBeforePurchase: entity.zoomBeforePurchase,
       razorpayKeyId: entity.razorpayKeyId,
       supportEmail: entity.supportEmail,
       invoicePrefix: entity.invoicePrefix,

@@ -55,6 +55,10 @@ class _DesignDetailScreenState extends State<DesignDetailScreen> {
     super.initState();
     getIt<RecentlyViewedStore>().add(widget.designId);
     _load();
+    // Picks up admin changes (e.g. the zoom setting) without an app restart.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<PlatformConfigCubit>().load();
+    });
   }
 
   @override
@@ -296,14 +300,17 @@ class _DesignDetailScreenState extends State<DesignDetailScreen> {
   }
 
   void _openViewer(List<String> images, int index) {
-    // D1: pinch-zoom unlocks only after purchase.
-    final owned = context.read<PurchasesCubit>().isOwned(widget.designId);
+    // D1: pinch-zoom unlocks after purchase, or for everyone when the admin
+    // allows it.
+    final allowZoom =
+        context.read<PurchasesCubit>().isOwned(widget.designId) ||
+        context.read<PlatformConfigCubit>().state.zoomBeforePurchase;
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ImageViewerScreen(
           images: images,
           initialIndex: index,
-          allowZoom: owned,
+          allowZoom: allowZoom,
         ),
       ),
     );

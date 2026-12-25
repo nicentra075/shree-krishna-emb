@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:http/http.dart' as http;
 import 'package:shree_krishna_core/shree_krishna_core.dart';
 import 'package:shree_krishna_emb_admin/core/utils/app_logger.dart';
 
@@ -96,12 +97,43 @@ class ImageStorageDataSource {
 
   /// Deletes a Storage object by URL even if it lives under `media/`. Used by
   /// the Media Library itself when the admin explicitly deletes an asset.
-  Future<void> forceDeleteByUrl(String url) async {
-    if (url.isEmpty) return;
+  /// [path] is used when there is no URL. A file that is already gone or hosted
+  /// elsewhere is fine; any other failure throws, so it isn't reported as done.
+  Future<void> forceDeleteByUrl(String url, {String path = ''}) async {
+    if (url.isEmpty && path.isEmpty) return;
+    final Reference ref;
     try {
-      await _storage.refFromURL(url).delete();
+      ref = url.isEmpty ? _storage.ref(path) : _storage.refFromURL(url);
     } catch (e, s) {
       AppLogger.logError('forceDeleteByUrl', error: e, stackTrace: s);
+      return;
+    }
+    try {
+      await ref.delete();
+    } on FirebaseException catch (e, s) {
+      AppLogger.logError('forceDeleteByUrl', error: e, stackTrace: s);
+      if (e.code != 'object-not-found') rethrow;
+    }
+  }
+
+  /// Contents of a file, by its download URL or its Storage [path].
+  Future<Uint8List> download({String url = '', String path = ''}) async {
+    try {
+      final link = url.isEmpty
+          ? await _storage.ref(path).getDownloadURL()
+          : url;
+      final response = await http.get(Uri.parse(link));
+      if (response.statusCode != 200) {
+        throw ServerException(
+          message: 'Download failed (${response.statusCode})',
+        );
+      }
+      return response.bodyBytes;
+    } on ServerException {
+      rethrow;
+    } catch (e, s) {
+      AppLogger.logError('download', error: e, stackTrace: s);
+      throw ServerException(message: 'Download failed: $e');
     }
   }
 }

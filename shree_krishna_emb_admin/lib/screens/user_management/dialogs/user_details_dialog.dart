@@ -44,7 +44,7 @@ class UserDetailsDialog extends StatelessWidget {
                         Text(
                           user.name,
                           style: AppTextStyles.headlineMedium(
-                            color: AppTheme.primaryDark,
+                            color: Theme.of(context).colorScheme.primary,
                             fontWeight: FontWeight.w700,
                           ),
                           maxLines: 1,
@@ -68,7 +68,7 @@ class UserDetailsDialog extends StatelessWidget {
                               user.role[0].toUpperCase(),
                             ),
                             style: AppTextStyles.labelSmall(
-                              color: AppTheme.primaryDark,
+                              color: Theme.of(context).colorScheme.primary,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -115,7 +115,7 @@ class UserDetailsDialog extends StatelessWidget {
               Text(
                 'Account Details',
                 style: AppTextStyles.labelMedium(
-                  color: AppTheme.primaryDark,
+                  color: Theme.of(context).colorScheme.primary,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -141,7 +141,7 @@ class UserDetailsDialog extends StatelessWidget {
                 Text(
                   'Designer Store',
                   style: AppTextStyles.labelMedium(
-                    color: AppTheme.primaryDark,
+                    color: Theme.of(context).colorScheme.primary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -177,7 +177,7 @@ class UserDetailsDialog extends StatelessWidget {
               Text(
                 'Activity',
                 style: AppTextStyles.labelMedium(
-                  color: AppTheme.primaryDark,
+                  color: Theme.of(context).colorScheme.primary,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -190,7 +190,7 @@ class UserDetailsDialog extends StatelessWidget {
               const SizedBox(height: 12),
               _buildDetailRow(
                 context,
-                'First Login',
+                'Last Login',
                 user.loginAt != null ? _formatDateTime(user.loginAt!) : 'Never',
               ),
               const SizedBox(height: 12),
@@ -255,7 +255,8 @@ class UserDetailsDialog extends StatelessWidget {
     );
   }
 
-  String _formatDateTime(DateTime date) {
+  String _formatDateTime(DateTime utcOrLocal) {
+    final date = utcOrLocal.toLocal();
     return '${date.day}/${date.month}/${date.year} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
   }
 }

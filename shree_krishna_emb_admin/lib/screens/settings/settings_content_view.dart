@@ -10,9 +10,11 @@ import 'package:shree_krishna_emb_admin/bloc/settings/notification_settings_cubi
 import 'package:shree_krishna_emb_admin/core/auth/access_policy.dart';
 import 'package:shree_krishna_emb_admin/core/dev/dummy_data_seeder.dart';
 import 'package:shree_krishna_emb_admin/core/di/service_locator.dart';
+import 'package:shree_krishna_emb_admin/core/utils/app_breakpoints.dart';
 import 'package:shree_krishna_emb_admin/core/utils/responsive_snackbar.dart';
 import 'package:shree_krishna_emb_admin/l10n/app_localization.dart';
 import 'package:shree_krishna_emb_admin/screens/settings/widgets/broadcast_composer_section.dart';
+import 'package:shree_krishna_emb_admin/screens/settings/widgets/design_zoom_section.dart';
 import 'package:shree_krishna_emb_admin/screens/settings/widgets/notification_settings_form.dart';
 import 'package:shree_krishna_emb_admin/screens/settings/widgets/payments_section.dart';
 import 'package:shree_krishna_emb_admin/widgets/brand_logo.dart';
@@ -152,23 +154,25 @@ class _SettingsContentViewState extends State<SettingsContentView>
           child: LayoutBuilder(
             builder: (context, constraints) {
               final isSmallScreen = constraints.maxWidth < 480;
-              final padding = isSmallScreen ? 12.0 : 24.0;
+              final padding = isSmallScreen ? 16.0 : 24.0;
 
               return Padding(
                 padding: EdgeInsets.all(padding),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      strings.settings,
-                      style: AppTextStyles.headlineMedium(
-                        color: colorScheme.onSurface,
-                        fontWeight: FontWeight.w800,
+                    if (!AppBreakpoints.isMobile(context)) ...[
+                      Text(
+                        strings.settings,
+                        style: AppTextStyles.headlineMedium(
+                          color: colorScheme.onSurface,
+                          fontWeight: FontWeight.w800,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    SizedBox(height: isSmallScreen ? 16 : 24),
+                      SizedBox(height: isSmallScreen ? 16 : 24),
+                    ],
                     _buildTabBar(strings, colorScheme),
                     SizedBox(height: isSmallScreen ? 16 : 20),
                     _buildTabContent(isSmallScreen, strings),
@@ -263,6 +267,14 @@ class _SettingsContentViewState extends State<SettingsContentView>
               child: _buildLanguageSelector(),
             ),
             SizedBox(height: isSmallScreen ? 12 : 16),
+            if (_policy.canConfigurePlatform) ...[
+              _buildSectionCard(
+                icon: Icons.zoom_in,
+                title: strings.designZoom,
+                child: const DesignZoomSection(),
+              ),
+              SizedBox(height: isSmallScreen ? 12 : 16),
+            ],
             _buildAboutCard(),
           ],
         );
@@ -278,7 +290,7 @@ class _SettingsContentViewState extends State<SettingsContentView>
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(AppBreakpoints.isMobile(context) ? 16 : 20),
       decoration: BoxDecoration(
         color: colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
@@ -287,37 +299,41 @@ class _SettingsContentViewState extends State<SettingsContentView>
           width: 1,
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: colorScheme.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(icon, color: colorScheme.primary, size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  title,
-                  style: AppTextStyles.labelMedium(
-                    color: colorScheme.onSurface,
-                    fontWeight: FontWeight.w700,
+      // Rows with switches draw their tap effect on this.
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  child: Icon(icon, color: colorScheme.primary, size: 20),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          child,
-        ],
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: AppTextStyles.labelMedium(
+                      color: colorScheme.onSurface,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            child,
+          ],
+        ),
       ),
     );
   }
@@ -347,21 +363,11 @@ class _SettingsContentViewState extends State<SettingsContentView>
           );
         }).toList();
 
-        if (isSmallScreen) {
-          return Column(
-            children: [
-              for (final card in cards) ...[
-                SizedBox(width: double.infinity, child: card),
-                if (card != cards.last) const SizedBox(height: 8),
-              ],
-            ],
-          );
-        }
         return Row(
           children: [
             for (final card in cards) ...[
               Expanded(child: card),
-              if (card != cards.last) const SizedBox(width: 12),
+              if (card != cards.last) SizedBox(width: isSmallScreen ? 8 : 12),
             ],
           ],
         );
@@ -386,7 +392,7 @@ class _SettingsContentViewState extends State<SettingsContentView>
         borderRadius: BorderRadius.circular(10),
         onTap: () => context.read<ThemeCubit>().setMode(mode),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 6),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
@@ -528,7 +534,7 @@ class _SettingsContentViewState extends State<SettingsContentView>
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(AppBreakpoints.isMobile(context) ? 16 : 20),
       decoration: BoxDecoration(
         color: colorScheme.surface,
         borderRadius: BorderRadius.circular(12),

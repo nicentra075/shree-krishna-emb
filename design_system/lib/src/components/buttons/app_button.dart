@@ -64,7 +64,9 @@ class AppButton extends StatelessWidget {
       onPressed: enabled ? onPressed : null,
       style: FilledButton.styleFrom(
         backgroundColor: primaryColor,
-        disabledBackgroundColor: Colors.grey[300],
+        // The fills are dark in both themes, so the label is always white.
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: _disabledFill(context),
         padding: padding,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppBorderRadius.pill),
@@ -82,7 +84,9 @@ class AppButton extends StatelessWidget {
       onPressed: enabled ? onPressed : null,
       style: FilledButton.styleFrom(
         backgroundColor: secondaryColor,
-        disabledBackgroundColor: Colors.grey[300],
+        // The fills are dark in both themes, so the label is always white.
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: _disabledFill(context),
         padding: padding,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppBorderRadius.sm),
@@ -93,7 +97,7 @@ class AppButton extends StatelessWidget {
   }
 
   Widget _buildOutlinedButton(BuildContext context, bool enabled) {
-    final secondaryColor = DesignSystemTheme.secondaryDark(themeConfig);
+    final secondaryColor = _secondaryText(context);
     final padding = _getPadding();
 
     return OutlinedButton(
@@ -112,7 +116,7 @@ class AppButton extends StatelessWidget {
   }
 
   Widget _buildGhostButton(BuildContext context, bool enabled) {
-    final secondaryColor = DesignSystemTheme.secondaryDark(themeConfig);
+    final secondaryColor = _secondaryText(context);
     final padding = _getPadding();
 
     return TextButton(
@@ -134,7 +138,9 @@ class AppButton extends StatelessWidget {
       onPressed: enabled ? onPressed : null,
       style: FilledButton.styleFrom(
         backgroundColor: errorColor,
-        disabledBackgroundColor: Colors.grey[300],
+        // The fills are dark in both themes, so the label is always white.
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: _disabledFill(context),
         padding: padding,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppBorderRadius.sm),
@@ -175,6 +181,17 @@ class AppButton extends StatelessWidget {
       ],
     );
   }
+
+  static bool _isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
+  Color? _disabledFill(BuildContext context) =>
+      _isDark(context) ? Colors.grey[800] : Colors.grey[300];
+
+  /// Outlined and ghost labels sit on the page, which is dark in dark mode.
+  Color _secondaryText(BuildContext context) => _isDark(context)
+      ? DesignSystemTheme.secondaryLight(themeConfig)
+      : DesignSystemTheme.secondaryDark(themeConfig);
 
   EdgeInsetsGeometry _getPadding() {
     switch (size) {

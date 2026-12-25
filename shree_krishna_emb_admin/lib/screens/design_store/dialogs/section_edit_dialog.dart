@@ -121,7 +121,7 @@ class _SectionEditDialogState extends State<SectionEditDialog> {
               Text(
                 'Edit Section',
                 style: AppTextStyles.headlineMedium(
-                  color: AppTheme.primaryDark,
+                  color: Theme.of(context).colorScheme.primary,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -279,7 +279,11 @@ class _SectionEditDialogState extends State<SectionEditDialog> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.info_outline, size: 18, color: AppTheme.primaryDark),
+          Icon(
+            Icons.info_outline,
+            size: 18,
+            color: Theme.of(context).colorScheme.primary,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -527,10 +531,10 @@ class _SectionEditDialogState extends State<SectionEditDialog> {
                 ),
                 IconButton(
                   tooltip: AppLocalization.strings.edit,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.edit_outlined,
                     size: 18,
-                    color: AppTheme.primaryDark,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
                   onPressed: () => _bannerForm(existing: b, index: i),
                 ),

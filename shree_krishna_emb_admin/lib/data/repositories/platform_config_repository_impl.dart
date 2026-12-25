@@ -62,6 +62,24 @@ class PlatformConfigRepositoryImpl implements PlatformConfigRepository {
   }
 
   @override
+  Future<Either<Failure, void>> setZoomBeforePurchase({
+    required bool enabled,
+    required String updatedBy,
+  }) async {
+    try {
+      await _dataSource.setZoomBeforePurchase(
+        enabled: enabled,
+        updatedBy: updatedBy,
+      );
+      return const Right(null);
+    } on ServerException catch (e) {
+      return Left(ServerFailure(e.message));
+    } catch (e) {
+      return Left(UnknownFailure(e.toString()));
+    }
+  }
+
+  @override
   Future<Either<Failure, void>> setRazorpaySecret({
     required String mode,
     required String keyId,

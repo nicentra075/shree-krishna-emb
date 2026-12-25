@@ -154,7 +154,7 @@ class _CollectionEditDialogState extends State<_CollectionEditDialog> {
               Text(
                 isCreate ? strings.addCollection : strings.editCollection,
                 style: AppTextStyles.headlineMedium(
-                  color: AppTheme.primaryDark,
+                  color: Theme.of(context).colorScheme.primary,
                   fontWeight: FontWeight.w700,
                 ),
               ),

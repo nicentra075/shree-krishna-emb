@@ -941,4 +941,70 @@ class HiINStrings implements LocaleStrings {
   String get discountTooHigh => 'मूल्य से कम होना चाहिए';
   @override
   String get checkHighlightedFields => 'कृपया हाइलाइट किए गए फ़ील्ड जाँचें';
+  @override
+  String get media => 'मीडिया';
+  @override
+  String get images => 'इमेज';
+  @override
+  String get listView => 'सूची दृश्य';
+  @override
+  String get gridView => 'ग्रिड दृश्य';
+  @override
+  String get coverImage => 'कवर';
+  @override
+  String get reorderImagesHint =>
+      'क्रम बदलने के लिए इमेज को दूसरी इमेज पर खींचें (फ़ोन पर पहले दबाकर रखें)। पहली इमेज कवर होती है।';
+  @override
+  String get searchMediaHint => 'डिज़ाइन कोड या फ़ाइल नाम';
+  @override
+  String get notUsed => 'उपयोग में नहीं';
+  @override
+  String get usedIn => 'यहाँ उपयोग में';
+  @override
+  String get noMediaFound => 'कुछ नहीं मिला';
+  @override
+  String get downloadSaved => 'फ़ाइल डाउनलोड हो गई';
+  @override
+  String get downloadFailed =>
+      'फ़ाइल डाउनलोड नहीं हो सकी। कृपया फिर कोशिश करें।';
+  @override
+  String get cannotDeleteMedia => 'यह इमेज उपयोग में है';
+  @override
+  String get deletePermanentMessage =>
+      'फ़ाइल हमेशा के लिए हट जाएगी और इसे वापस नहीं लाया जा सकता।';
+  @override
+  String get mediaUsesChanged =>
+      'इस फ़ाइल का उपयोग अभी बदला है, इसलिए कुछ भी नहीं हटाया गया। कृपया जाँचकर फिर कोशिश करें।';
+  @override
+  String get designZoom => 'डिज़ाइन ज़ूम';
+  @override
+  String get zoomBeforePurchase => 'खरीदने से पहले ज़ूम की अनुमति दें';
+  @override
+  String get zoomBeforePurchaseHint =>
+      'चालू होने पर ऐप में सभी लोग डिज़ाइन की इमेज ज़ूम कर सकते हैं। बंद होने पर केवल वही ज़ूम कर सकते हैं जिन्होंने डिज़ाइन खरीदा है।';
+  @override
+  String mediaUsedElsewhere(String places) =>
+      'पहले इन जगहों पर इमेज बदलें, फिर इसे हटाएँ:\n\n$places';
+  @override
+  String deleteUsedImageMessage(String codes) =>
+      'यह इन डिज़ाइनों से भी हट जाएगी: $codes';
+  @override
+  String deleteUsedFileMessage(String codes) =>
+      'यह इन डिज़ाइनों से भी हट जाएगी: $codes। जिन ग्राहकों ने इन्हें खरीदा है, वे यह फ़ाइल डाउनलोड नहीं कर पाएँगे।';
+  @override
+  String get refundId => 'रिफंड आईडी';
+  @override
+  String get copy => 'कॉपी करें';
+  @override
+  String get copied => 'कॉपी हो गया';
+  @override
+  String get notPaidYet => 'अभी भुगतान नहीं हुआ';
+  @override
+  String get paymentFailedNote => 'भुगतान विफल रहा';
+  @override
+  String get freeOrderNote => 'निःशुल्क ऑर्डर';
+  @override
+  String get demoOrderNote => 'डेमो ऑर्डर के लिए नहीं';
+  @override
+  String get notRecorded => 'दर्ज नहीं है';
 }

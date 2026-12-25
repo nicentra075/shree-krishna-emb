@@ -143,6 +143,8 @@ class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
 
+      dialogTheme: _dialogTheme,
+
       // Chip Theme
       chipTheme: ChipThemeData(
         backgroundColor: surfaceContainerLowLight,
@@ -151,6 +153,9 @@ class AppTheme {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
       ),
+
+      segmentedButtonTheme: _segmentedButtonTheme(secondaryDark, Colors.white),
+      popupMenuTheme: _popupMenuTheme(outlineVariant),
 
       // Bottom Navigation Theme
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
@@ -278,6 +283,8 @@ class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
 
+      dialogTheme: _dialogTheme,
+
       // Chip Theme
       chipTheme: ChipThemeData(
         backgroundColor: surfaceContainerLowDark,
@@ -286,6 +293,9 @@ class AppTheme {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
       ),
+
+      segmentedButtonTheme: _segmentedButtonTheme(secondaryLight, Colors.black),
+      popupMenuTheme: _popupMenuTheme(outlineVariant),
 
       // Bottom Navigation Theme
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
@@ -312,6 +322,31 @@ class AppTheme {
       scaffoldBackgroundColor: surfaceDark,
     );
   }
+
+  /// The default selected segment is white on light indigo, too faint to read.
+  static SegmentedButtonThemeData _segmentedButtonTheme(
+    Color selected,
+    Color onSelected,
+  ) => SegmentedButtonThemeData(
+    style: SegmentedButton.styleFrom(
+      selectedBackgroundColor: selected,
+      selectedForegroundColor: onSelected,
+    ),
+  );
+
+  /// Outlined, because a shadow alone does not show on a dark page.
+  static PopupMenuThemeData _popupMenuTheme(Color outline) =>
+      PopupMenuThemeData(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: outline.withValues(alpha: 0.3)),
+        ),
+      );
+
+  /// Slim side margins, so dialogs have room for their fields on phones.
+  static const DialogThemeData _dialogTheme = DialogThemeData(
+    insetPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+  );
 
   /// Helper method to build TextTheme
   static TextTheme _buildTextTheme(

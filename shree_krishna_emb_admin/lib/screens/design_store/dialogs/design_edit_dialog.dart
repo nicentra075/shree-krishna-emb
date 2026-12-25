@@ -248,7 +248,7 @@ class _DesignEditDialogState extends State<DesignEditDialog> {
             Text(
               isCreate ? strings.addDesign : strings.editDesign,
               style: AppTextStyles.headlineMedium(
-                color: AppTheme.primaryDark,
+                color: Theme.of(context).colorScheme.primary,
                 fontWeight: FontWeight.w700,
               ),
               maxLines: 1,
@@ -525,7 +525,7 @@ class _DesignEditDialogState extends State<DesignEditDialog> {
           Text(
             '${strings.finalPrice}: ₹$_finalPrice',
             style: AppTextStyles.bodyLarge(
-              color: AppTheme.primaryDark,
+              color: Theme.of(context).colorScheme.primary,
               fontWeight: FontWeight.w700,
             ),
             maxLines: 1,

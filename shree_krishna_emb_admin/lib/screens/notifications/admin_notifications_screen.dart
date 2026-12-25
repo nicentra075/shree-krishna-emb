@@ -7,6 +7,7 @@ import 'package:shree_krishna_core/shree_krishna_core.dart'
 import 'package:shree_krishna_design_system/shree_krishna_design_system.dart';
 
 import '../../bloc/notifications/admin_notifications_cubit.dart';
+import '../../core/utils/app_breakpoints.dart';
 import '../../l10n/app_localization.dart';
 
 /// Embeddable NOTIFICATIONS content — no `Scaffold`/`AppAppBar` — rendered
@@ -30,38 +31,45 @@ class AdminNotificationsView extends StatelessWidget {
       bloc: GetIt.instance<AdminNotificationsCubit>(),
       builder: (context, state) {
         final hasUnread = state.unreadCount > 0;
+        final isMobile = AppBreakpoints.isMobile(context);
         return Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      s.adminNotificationsTitle,
-                      style: AppTextStyles.headlineMedium(
-                        color: colorScheme.onSurface,
-                        fontWeight: FontWeight.w700,
+            if (!isMobile || hasUnread)
+              Padding(
+                padding: isMobile
+                    ? const EdgeInsets.fromLTRB(16, 4, 8, 4)
+                    : const EdgeInsets.fromLTRB(20, 20, 20, 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    // The phone app bar already shows the title.
+                    Expanded(
+                      child: isMobile
+                          ? const SizedBox.shrink()
+                          : Text(
+                              s.adminNotificationsTitle,
+                              style: AppTextStyles.headlineMedium(
+                                color: colorScheme.onSurface,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                    ),
+                    TextButton(
+                      onPressed: hasUnread
+                          ? () => GetIt.instance<AdminNotificationsCubit>()
+                                .markAllRead()
+                          : null,
+                      child: Text(
+                        s.markAllRead,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                  TextButton(
-                    onPressed: hasUnread
-                        ? () => GetIt.instance<AdminNotificationsCubit>()
-                              .markAllRead()
-                        : null,
-                    child: Text(
-                      s.markAllRead,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
             Expanded(
               child: state.items.isEmpty
                   ? AppEmptyState(message: s.noAdminNotifications)
@@ -124,8 +132,25 @@ class AdminNotificationTile extends StatelessWidget {
       DateFormat('dd MMM, hh:mm a').format(notification.createdAt.toLocal());
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) =>
+        _tile(narrow: constraints.maxWidth < AppBreakpoints.compactContent),
+  );
+
+  Widget _tile({required bool narrow}) {
     final n = notification;
+    final time = Text(
+      _timestamp(),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 11),
+    );
+    final body = Text(
+      n.body,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: colorScheme.onSurfaceVariant),
+    );
     return ListTile(
       leading: Icon(
         _icon,
@@ -133,25 +158,22 @@ class AdminNotificationTile extends StatelessWidget {
       ),
       title: Text(
         n.title,
-        maxLines: 1,
+        maxLines: narrow ? 2 : 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
+          fontSize: narrow ? 14 : null,
           fontWeight: n.read ? FontWeight.w500 : FontWeight.w700,
           color: colorScheme.onSurface,
         ),
       ),
-      subtitle: Text(
-        n.body,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: colorScheme.onSurfaceVariant),
-      ),
-      trailing: Text(
-        _timestamp(),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 11),
-      ),
+      // Beside the text the time would take a third of a phone's width.
+      subtitle: narrow
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [body, const SizedBox(height: 4), time],
+            )
+          : body,
+      trailing: narrow ? null : time,
       tileColor: n.read
           ? null
           : colorScheme.primaryContainer.withValues(alpha: 0.18),

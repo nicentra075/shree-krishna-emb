@@ -6,7 +6,6 @@ import 'package:shree_krishna_emb_admin/domain/repositories/media_repository.dar
 import 'package:shree_krishna_emb_admin/l10n/app_localization.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/widgets/media_library_dialog.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/widgets/upload_zone_dialog.dart';
-import 'package:shree_krishna_emb_admin/theme/app_theme.dart';
 
 /// Opens a small chooser with three ways to add image(s) and returns the chosen
 /// image URLs (or null if cancelled):
@@ -117,7 +116,7 @@ class _AddImageChooserState extends State<_AddImageChooser> {
       title: Text(
         strings.addImage,
         style: AppTextStyles.headlineMedium(
-          color: AppTheme.primaryDark,
+          color: Theme.of(context).colorScheme.primary,
           fontWeight: FontWeight.w700,
         ),
         maxLines: 1,
@@ -157,7 +156,7 @@ class _AddImageChooserState extends State<_AddImageChooser> {
                         value: _batchProgress,
                         minHeight: 6,
                         backgroundColor: colorScheme.surfaceContainerHighest,
-                        color: AppTheme.primaryDark,
+                        color: Theme.of(context).colorScheme.primary,
                       ),
                     ),
                   ],
@@ -253,7 +252,7 @@ class _AddImageChooserState extends State<_AddImageChooser> {
   }) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: Icon(icon, color: AppTheme.primaryDark),
+      leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
       title: Text(
         label,
         style: AppTextStyles.bodyMedium(color: colorScheme.onSurface),
@@ -382,101 +381,188 @@ class AppMultiImagePicker extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         const SizedBox(height: 6),
-        SizedBox(
-          height: 84,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            children: [
-              for (var i = 0; i < values.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Stack(
-                    children: [
-                      Container(
-                        width: 80,
-                        height: 80,
-                        clipBehavior: Clip.antiAlias,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: colorScheme.outline.withValues(alpha: 0.3),
-                          ),
-                        ),
-                        child: AppNetworkImage(
-                          imageUrl: values[i],
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                      Positioned(
-                        top: 2,
-                        right: 2,
-                        child: InkWell(
-                          onTap: () {
-                            final next = [...values]..removeAt(i);
-                            onChanged(next);
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.all(3),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.5),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.close,
-                              size: 14,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (var i = 0; i < values.length; i++)
+              _ReorderableImage(
+                key: ValueKey('design-image-$i'),
+                index: i,
+                url: values[i],
+                onMove: (from) {
+                  final next = [...values];
+                  next.insert(i, next.removeAt(from));
+                  onChanged(next);
+                },
+                onRemove: () => onChanged([...values]..removeAt(i)),
+              ),
+            // Add tile → 3-option chooser.
+            InkWell(
+              onTap: () async {
+                final urls = await showAddImageChooser(context, multiple: true);
+                if (urls != null && urls.isNotEmpty) {
+                  onChanged([...values, ...urls]);
+                }
+              },
+              child: Container(
+                width: 80,
+                height: 80,
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: colorScheme.outline.withValues(alpha: 0.3),
                   ),
                 ),
-              // Add tile → 3-option chooser.
-              InkWell(
-                onTap: () async {
-                  final urls = await showAddImageChooser(
-                    context,
-                    multiple: true,
-                  );
-                  if (urls != null && urls.isNotEmpty) {
-                    onChanged([...values, ...urls]);
-                  }
-                },
-                child: Container(
-                  width: 80,
-                  height: 80,
-                  decoration: BoxDecoration(
-                    color: colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: colorScheme.outline.withValues(alpha: 0.3),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.add_photo_alternate_outlined,
+                      color: Theme.of(context).colorScheme.primary,
                     ),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.add_photo_alternate_outlined,
-                        color: AppTheme.primaryDark,
+                    const SizedBox(height: 2),
+                    Text(
+                      strings.addImage,
+                      style: AppTextStyles.labelSmall(
+                        color: colorScheme.onSurfaceVariant,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        strings.addImage,
-                        style: AppTextStyles.labelSmall(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
+        if (values.length > 1) ...[
+          const SizedBox(height: 6),
+          Text(
+            strings.reorderImagesHint,
+            style: AppTextStyles.bodySmall(color: colorScheme.onSurfaceVariant),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
       ],
+    );
+  }
+}
+
+/// A design image that can be dragged onto another one to take its position.
+class _ReorderableImage extends StatelessWidget {
+  final int index;
+  final String url;
+
+  /// Called with the old position of the image dropped here.
+  final ValueChanged<int> onMove;
+  final VoidCallback onRemove;
+
+  const _ReorderableImage({
+    super.key,
+    required this.index,
+    required this.url,
+    required this.onMove,
+    required this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return DragTarget<int>(
+      onWillAcceptWithDetails: (d) => d.data != index,
+      onAcceptWithDetails: (d) => onMove(d.data),
+      builder: (context, candidates, _) {
+        final tile = _tile(context, highlighted: candidates.isNotEmpty);
+        final dragged = Material(
+          color: Colors.transparent,
+          child: Opacity(
+            opacity: 0.85,
+            child: _tile(context, highlighted: true),
+          ),
+        );
+        final left = Opacity(opacity: 0.3, child: tile);
+        // On phones a plain drag scrolls the dialog, so hold first.
+        return switch (Theme.of(context).platform) {
+          TargetPlatform.android ||
+          TargetPlatform.iOS => LongPressDraggable<int>(
+            data: index,
+            feedback: dragged,
+            childWhenDragging: left,
+            child: tile,
+          ),
+          _ => MouseRegion(
+            cursor: SystemMouseCursors.grab,
+            child: Draggable<int>(
+              data: index,
+              feedback: dragged,
+              childWhenDragging: left,
+              child: tile,
+            ),
+          ),
+        };
+      },
+    );
+  }
+
+  Widget _tile(BuildContext context, {required bool highlighted}) {
+    final strings = AppLocalization.strings;
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      width: 80,
+      height: 80,
+      clipBehavior: Clip.antiAlias,
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: highlighted
+              ? colorScheme.primary
+              : colorScheme.outline.withValues(alpha: 0.3),
+          width: highlighted ? 2 : 1,
+        ),
+      ),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(8)),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          AppNetworkImage(imageUrl: url, fit: BoxFit.cover),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Container(
+              color: Colors.black.withValues(alpha: 0.55),
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Text(
+                index == 0 ? strings.coverImage : '${index + 1}',
+                textAlign: TextAlign.center,
+                style: AppTextStyles.labelSmall(color: Colors.white),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+          Positioned(
+            top: 2,
+            right: 2,
+            child: Tooltip(
+              message: strings.delete,
+              child: InkWell(
+                onTap: onRemove,
+                child: Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.5),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.close, size: 14, color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

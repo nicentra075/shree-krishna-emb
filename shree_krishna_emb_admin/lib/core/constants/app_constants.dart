@@ -8,4 +8,7 @@ class AppConstants {
   static const String kIsAdminLoggedIn = 'is_admin_logged_in';
   static const String kAdminId = 'admin_id';
   static const String kAdminEmail = 'admin_email';
+
+  // SharedPreferences keys — view choices
+  static const String kDesignsGridView = 'designs_grid_view';
 }

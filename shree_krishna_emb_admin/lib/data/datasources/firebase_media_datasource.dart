@@ -22,10 +22,7 @@ class FirebaseMediaDataSource {
 
   Future<List<MediaAssetModel>> list() async {
     try {
-      final snap = await _col
-          .orderBy('createdAt', descending: true)
-          .limit(300)
-          .get();
+      final snap = await _col.orderBy('createdAt', descending: true).get();
       return snap.docs
           .map(
             (d) => MediaAssetModel.fromFirebaseJson({...d.data(), 'id': d.id}),
@@ -72,8 +69,19 @@ class FirebaseMediaDataSource {
     try {
       // Force-delete the Storage object (it lives under `media/`, which the
       // best-effort deleteByUrl deliberately skips).
-      await _imageStorage.forceDeleteByUrl(asset.url);
+      await _imageStorage.forceDeleteByUrl(asset.url, path: asset.path);
       await _col.doc(asset.id).delete();
+    } on FirebaseException catch (e) {
+      throw ServerException(message: e.message ?? 'Media delete failed');
+    }
+  }
+
+  Future<Uint8List> download({String url = '', String path = ''}) =>
+      _imageStorage.download(url: url, path: path);
+
+  Future<void> deleteStored({String url = '', String path = ''}) async {
+    try {
+      await _imageStorage.forceDeleteByUrl(url, path: path);
     } on FirebaseException catch (e) {
       throw ServerException(message: e.message ?? 'Media delete failed');
     }

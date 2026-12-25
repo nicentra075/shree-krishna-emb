@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:shree_krishna_core/shree_krishna_core.dart'
-    show OrderModel, OrderStatus, OrderItemEntity;
+    show OrderEntity, OrderModel, OrderStatus, OrderItemEntity;
 import 'package:shree_krishna_design_system/shree_krishna_design_system.dart';
 import 'package:shree_krishna_emb_admin/core/auth/access_policy.dart';
 import 'package:shree_krishna_emb_admin/bloc/transactions/orders_cubit.dart';
@@ -11,15 +12,29 @@ import 'package:shree_krishna_emb_admin/l10n/app_localization.dart';
 import 'package:shree_krishna_emb_admin/screens/transactions/widgets/order_status_chip.dart';
 import 'package:shree_krishna_emb_admin/screens/transactions/widgets/test_order_chip.dart';
 
-/// Detail dialog for a single order: items, fee/GST breakdown, payment id,
-/// invoice, status timeline, and a Refund action (paid orders only).
+/// Detail dialog for a single order: buyer, items, fee/GST breakdown, payment
+/// id, invoice, status timeline, and a Refund action (refundable orders only).
 class OrderDetailDialog extends StatelessWidget {
   final OrderModel order;
 
   const OrderDetailDialog({super.key, required this.order});
 
   String _fmt(DateTime? d) =>
-      d == null ? '—' : DateFormat('dd MMM yyyy, hh:mm a').format(d);
+      d == null ? '—' : DateFormat('dd MMM yyyy, hh:mm a').format(d.toLocal());
+
+  bool get _isDemo => order.id.startsWith(OrderEntity.testIdPrefix);
+
+  static bool _has(String? value) => value != null && value.trim().isNotEmpty;
+
+  /// Why an order has no transaction id or invoice number.
+  String _missingReason() {
+    final strings = AppLocalization.strings;
+    if (order.status == OrderStatus.created) return strings.notPaidYet;
+    if (order.status == OrderStatus.failed) return strings.paymentFailedNote;
+    if (order.totalAmount <= 0) return strings.freeOrderNote;
+    if (_isDemo) return strings.demoOrderNote;
+    return strings.notRecorded;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -46,6 +61,28 @@ class OrderDetailDialog extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (_has(order.buyerName) || _has(order.buyerEmail)) ...[
+                      _section(colorScheme, strings.buyer),
+                      if (_has(order.buyerName))
+                        Text(
+                          order.buyerName,
+                          style: AppTextStyles.bodyMedium(
+                            color: colorScheme.onSurface,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      if (_has(order.buyerEmail))
+                        Text(
+                          order.buyerEmail,
+                          style: AppTextStyles.bodySmall(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      const SizedBox(height: 16),
+                    ],
                     _section(colorScheme, strings.items),
                     ...order.items.map((i) => _itemRow(context, i)),
                     const SizedBox(height: 16),
@@ -62,16 +99,23 @@ class OrderDetailDialog extends StatelessWidget {
                     ),
                     const SizedBox(height: 16),
                     _section(colorScheme, strings.payments),
-                    _kv(
+                    _reference(
                       context,
                       strings.paymentId,
-                      order.razorpayPaymentId ?? '—',
+                      order.razorpayPaymentId,
                     ),
-                    _kv(context, strings.invoice, order.invoiceNumber ?? '—'),
+                    _reference(context, strings.invoice, order.invoiceNumber),
+                    if (_has(order.refund?.refundId))
+                      _reference(
+                        context,
+                        strings.refundId,
+                        order.refund!.refundId,
+                      ),
                     const SizedBox(height: 16),
                     _section(colorScheme, strings.timeline),
                     _kv(context, strings.orderPlaced, _fmt(order.createdAt)),
-                    _kv(context, strings.paidOn, _fmt(order.paidAt)),
+                    if (order.paidAt != null)
+                      _kv(context, strings.paidOn, _fmt(order.paidAt)),
                     if (order.refundedAt != null)
                       _kv(context, strings.refundedOn, _fmt(order.refundedAt)),
                   ],
@@ -252,15 +296,34 @@ class OrderDetailDialog extends StatelessWidget {
     );
   }
 
-  Widget _kv(BuildContext context, String key, String value) {
+  /// An id with a copy button, or the reason there is none.
+  Widget _reference(BuildContext context, String key, String? value) {
+    if (!_has(value)) return _kv(context, key, _missingReason());
+    return _kv(context, key, value!, copyable: true);
+  }
+
+  Future<void> _copy(BuildContext context, String value) async {
+    await Clipboard.setData(ClipboardData(text: value));
+    if (!context.mounted) return;
+    ResponsiveSnackbar.showSuccess(AppLocalization.strings.copied, context);
+  }
+
+  Widget _kv(
+    BuildContext context,
+    String key,
+    String value, {
+    bool copyable = false,
+  }) {
     final colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: copyable
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 120,
+            width: 104,
             child: Text(
               key,
               style: AppTextStyles.bodySmall(
@@ -278,6 +341,14 @@ class OrderDetailDialog extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          if (copyable)
+            IconButton(
+              tooltip: AppLocalization.strings.copy,
+              icon: const Icon(Icons.copy_outlined, size: 18),
+              color: colorScheme.primary,
+              visualDensity: VisualDensity.compact,
+              onPressed: () => _copy(context, value),
+            ),
         ],
       ),
     );
@@ -289,9 +360,11 @@ class OrderDetailDialog extends StatelessWidget {
     ColorScheme colorScheme,
   ) {
     // Refunds move money — admin only (D2); designers see their sales
-    // read-only.
+    // read-only. Demo and free orders have no payment the server can refund.
     final canRefund =
         order.status == OrderStatus.paid &&
+        !_isDemo &&
+        _has(order.razorpayPaymentId) &&
         currentAccessPolicy().canInitiateRefunds;
     return BlocBuilder<OrdersCubit, OrdersState>(
       builder: (context, state) {
@@ -308,19 +381,19 @@ class OrderDetailDialog extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               AppButton(
-                label: strings.cancel,
+                label: strings.close,
                 variant: AppButtonVariant.secondary,
                 onPressed: () => Navigator.of(context).pop(),
               ),
-              const SizedBox(width: 12),
-              AppButton(
-                label: strings.refund,
-                variant: AppButtonVariant.destructive,
-                isLoading: state.refunding,
-                onPressed: canRefund && !state.refunding
-                    ? () => _confirmRefund(context, strings)
-                    : () {},
-              ),
+              if (canRefund) ...[
+                const SizedBox(width: 12),
+                AppButton(
+                  label: strings.refund,
+                  variant: AppButtonVariant.destructive,
+                  isLoading: state.refunding,
+                  onPressed: () => _confirmRefund(context, strings),
+                ),
+              ],
             ],
           ),
         );

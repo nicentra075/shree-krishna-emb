@@ -28,7 +28,9 @@ void main() {
   });
 
   test('load failure -> Left', () async {
-    final repo = NotificationSettingsRepositoryImpl(dataSource: _Ds()..boom = true);
+    final repo = NotificationSettingsRepositoryImpl(
+      dataSource: _Ds()..boom = true,
+    );
     final result = await repo.load();
     expect(result, isA<Left<Failure, NotificationSettingsModel>>());
   });
@@ -36,14 +38,22 @@ void main() {
   test('save success -> Right and persists via dataSource', () async {
     final ds = _Ds();
     final repo = NotificationSettingsRepositoryImpl(dataSource: ds);
-    final result = await repo.save(NotificationSettingsModel.defaults(), 'admin1');
+    final result = await repo.save(
+      NotificationSettingsModel.defaults(),
+      'admin1',
+    );
     expect(result, isA<Right<Failure, void>>());
     expect(ds.saved, isNotNull);
   });
 
   test('save failure -> Left', () async {
-    final repo = NotificationSettingsRepositoryImpl(dataSource: _Ds()..boom = true);
-    final result = await repo.save(NotificationSettingsModel.defaults(), 'admin1');
+    final repo = NotificationSettingsRepositoryImpl(
+      dataSource: _Ds()..boom = true,
+    );
+    final result = await repo.save(
+      NotificationSettingsModel.defaults(),
+      'admin1',
+    );
     expect(result, isA<Left<Failure, void>>());
   });
 }

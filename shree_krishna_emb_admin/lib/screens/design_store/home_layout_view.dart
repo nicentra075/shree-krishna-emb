@@ -6,10 +6,12 @@ import 'package:shree_krishna_emb_admin/bloc/design_store/categories_cubit.dart'
 import 'package:shree_krishna_emb_admin/bloc/design_store/collections_cubit.dart';
 import 'package:shree_krishna_emb_admin/bloc/design_store/designs_cubit.dart';
 import 'package:shree_krishna_emb_admin/bloc/design_store/home_layout_cubit.dart';
+import 'package:shree_krishna_emb_admin/core/utils/app_breakpoints.dart';
 import 'package:shree_krishna_emb_admin/core/utils/responsive_snackbar.dart';
 import 'package:shree_krishna_emb_admin/domain/entities/home_section.dart';
 import 'package:shree_krishna_emb_admin/l10n/app_localization.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/dialogs/section_edit_dialog.dart';
+import 'package:shree_krishna_emb_admin/screens/design_store/widgets/catalog_scaffold.dart';
 import 'package:shree_krishna_emb_admin/theme/app_theme.dart';
 
 /// Admin-facing labels for section types (config tooling).
@@ -68,6 +70,9 @@ class _HomeLayoutBody extends StatelessWidget {
 
     return BlocBuilder<HomeLayoutCubit, HomeLayoutState>(
       builder: (context, state) {
+        if (AppBreakpoints.isMobile(context)) {
+          return _compact(context, state, colorScheme);
+        }
         return Column(
           children: [
             Padding(
@@ -119,6 +124,56 @@ class _HomeLayoutBody extends StatelessWidget {
     );
   }
 
+  /// Phone layout: status and Publish share one row and Add floats over the
+  /// list, so the unpublished banner is not needed.
+  Widget _compact(
+    BuildContext context,
+    HomeLayoutState state,
+    ColorScheme colorScheme,
+  ) {
+    final strings = AppLocalization.strings;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: _StatusChip(dirty: state.dirty),
+                ),
+              ),
+              const SizedBox(width: 12),
+              AppButton(
+                label: strings.publish,
+                leadingIcon: Icons.publish_outlined,
+                size: AppButtonSize.small,
+                isLoading: state.saving,
+                onPressed: state.dirty ? () => _save(context) : null,
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: Stack(
+            children: [
+              Positioned.fill(child: _body(context, state, colorScheme)),
+              Positioned(
+                right: 16,
+                bottom: 12,
+                child: FloatingAddButton(
+                  label: strings.addSection,
+                  onPressed: () => _addSection(context),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _body(
     BuildContext context,
     HomeLayoutState state,
@@ -155,7 +210,9 @@ class _HomeLayoutBody extends StatelessWidget {
     final collectionsCubit = context.read<CollectionsCubit>();
     final categoriesCubit = context.read<CategoriesCubit>();
     return ReorderableListView.builder(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+      padding: AppBreakpoints.isMobile(context)
+          ? const EdgeInsets.fromLTRB(16, 8, 16, 80)
+          : const EdgeInsets.fromLTRB(24, 8, 24, 24),
       itemCount: sections.length,
       onReorderItem: layoutCubit.reorder,
       // We render our own drag handle on the left; hide the default right one.
@@ -202,7 +259,7 @@ class _HomeLayoutBody extends StatelessWidget {
                           Text(
                             strings.addSection,
                             style: AppTextStyles.headlineMedium(
-                              color: AppTheme.primaryDark,
+                              color: Theme.of(context).colorScheme.primary,
                               fontWeight: FontWeight.w700,
                             ),
                             maxLines: 1,
@@ -296,14 +353,16 @@ class _StatusChip extends StatelessWidget {
             color: color,
           ),
           const SizedBox(width: 6),
-          Text(
-            dirty ? strings.unpublishedChanges : strings.published,
-            style: AppTextStyles.labelSmall(
-              color: color,
-              fontWeight: FontWeight.w600,
+          Flexible(
+            child: Text(
+              dirty ? strings.unpublishedChanges : strings.published,
+              style: AppTextStyles.labelSmall(
+                color: color,
+                fontWeight: FontWeight.w600,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
         ],
       ),
@@ -348,7 +407,7 @@ class _UnpublishedBanner extends StatelessWidget {
             child: Text(
               strings.publishNow,
               style: AppTextStyles.labelMedium(
-                color: AppTheme.primaryDark,
+                color: Theme.of(context).colorScheme.primary,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -388,7 +447,7 @@ class _SectionTypeOption extends StatelessWidget {
                 child: Icon(
                   sectionTypeIcon(type),
                   size: 20,
-                  color: AppTheme.primaryDark,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
               ),
               const SizedBox(width: 14),
@@ -421,7 +480,7 @@ class _SectionTypeOption extends StatelessWidget {
               Icon(
                 Icons.add_circle_outline,
                 size: 20,
-                color: AppTheme.primaryDark,
+                color: Theme.of(context).colorScheme.primary,
               ),
             ],
           ),
@@ -450,9 +509,10 @@ class _SectionCardState extends State<_SectionCard> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final cubit = context.read<HomeLayoutCubit>();
+    final compact = AppBreakpoints.isMobile(context);
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      margin: EdgeInsets.only(bottom: compact ? 10 : 12),
+      padding: EdgeInsets.fromLTRB(compact ? 4 : 12, 8, compact ? 0 : 12, 8),
       decoration: BoxDecoration(
         color: colorScheme.surface,
         borderRadius: BorderRadius.circular(10),
@@ -465,12 +525,17 @@ class _SectionCardState extends State<_SectionCard> {
             children: [
               ReorderableDragStartListener(
                 index: widget.index,
-                child: Icon(
-                  Icons.drag_handle,
-                  color: colorScheme.onSurfaceVariant,
+                child: Padding(
+                  // A finger-sized grip on phones.
+                  padding: compact
+                      ? const EdgeInsets.symmetric(horizontal: 8, vertical: 12)
+                      : const EdgeInsets.only(right: 12),
+                  child: Icon(
+                    Icons.drag_handle,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
               // Tap the title area to expand/collapse (view the binding).
               Expanded(
                 child: InkWell(
@@ -486,7 +551,7 @@ class _SectionCardState extends State<_SectionCard> {
                           color: colorScheme.onSurface,
                           fontWeight: FontWeight.w600,
                         ),
-                        maxLines: 1,
+                        maxLines: compact ? 2 : 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 2),
@@ -495,57 +560,65 @@ class _SectionCardState extends State<_SectionCard> {
                         style: AppTextStyles.bodySmall(
                           color: colorScheme.onSurfaceVariant,
                         ),
-                        maxLines: 1,
+                        maxLines: compact ? 2 : 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
                 ),
               ),
-              IconButton(
-                tooltip: _expanded ? 'Hide details' : 'View details',
-                icon: Icon(
-                  _expanded ? Icons.expand_less : Icons.expand_more,
-                  color: colorScheme.onSurfaceVariant,
+              if (compact)
+                // The title area next to it toggles the details as well.
+                InkResponse(
+                  onTap: () => setState(() => _expanded = !_expanded),
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Icon(
+                      _expanded ? Icons.expand_less : Icons.expand_more,
+                      size: 20,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                )
+              else
+                IconButton(
+                  tooltip: _expanded ? 'Hide details' : 'View details',
+                  icon: Icon(
+                    _expanded ? Icons.expand_less : Icons.expand_more,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                  onPressed: () => setState(() => _expanded = !_expanded),
                 ),
-                onPressed: () => setState(() => _expanded = !_expanded),
-              ),
               Switch(
                 value: section.enabled,
                 activeThumbColor: AppTheme.primaryDark,
                 onChanged: (_) => cubit.toggleSection(section.id),
               ),
-              IconButton(
-                tooltip: AppLocalization.strings.edit,
-                icon: Icon(
-                  Icons.edit_outlined,
-                  size: 20,
-                  color: AppTheme.primaryDark,
+              if (compact)
+                CatalogRowMenu(
+                  onEdit: () => _edit(context),
+                  onDelete: () => _confirmRemove(context),
+                )
+              else ...[
+                IconButton(
+                  tooltip: AppLocalization.strings.edit,
+                  icon: Icon(
+                    Icons.edit_outlined,
+                    size: 20,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  onPressed: () => _edit(context),
                 ),
-                onPressed: () => _edit(context),
-              ),
-              IconButton(
-                tooltip: AppLocalization.strings.delete,
-                icon: const Icon(
-                  Icons.delete_outline,
-                  size: 20,
-                  color: Color(0xFFFF6B6B),
+                IconButton(
+                  tooltip: AppLocalization.strings.delete,
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    size: 20,
+                    color: Color(0xFFFF6B6B),
+                  ),
+                  onPressed: () => _confirmRemove(context),
                 ),
-                onPressed: () async {
-                  final strings = AppLocalization.strings;
-                  final confirmed = await AppDialog.showConfirm(
-                    context,
-                    title: strings.delete,
-                    message: section.title?.isNotEmpty == true
-                        ? '${strings.confirmDeleteMessage}\n\n${section.title!}'
-                        : strings.confirmDeleteMessage,
-                    confirmLabel: strings.delete,
-                    cancelLabel: strings.cancel,
-                    isDestructive: true,
-                  );
-                  if (confirmed == true) cubit.removeSection(section.id);
-                },
-              ),
+              ],
             ],
           ),
           AnimatedCrossFade(
@@ -559,6 +632,22 @@ class _SectionCardState extends State<_SectionCard> {
         ],
       ),
     );
+  }
+
+  Future<void> _confirmRemove(BuildContext context) async {
+    final strings = AppLocalization.strings;
+    final cubit = context.read<HomeLayoutCubit>();
+    final confirmed = await AppDialog.showConfirm(
+      context,
+      title: strings.delete,
+      message: section.title?.isNotEmpty == true
+          ? '${strings.confirmDeleteMessage}\n\n${section.title!}'
+          : strings.confirmDeleteMessage,
+      confirmLabel: strings.delete,
+      cancelLabel: strings.cancel,
+      isDestructive: true,
+    );
+    if (confirmed == true) cubit.removeSection(section.id);
   }
 
   /// One-line summary shown under the title (collapsed state).
@@ -585,7 +674,9 @@ class _SectionCardState extends State<_SectionCard> {
   Widget _detailsPanel(BuildContext context, ColorScheme colorScheme) {
     final rows = _detailRows(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(36, 8, 8, 8),
+      padding: AppBreakpoints.isMobile(context)
+          ? const EdgeInsets.fromLTRB(8, 8, 12, 4)
+          : const EdgeInsets.fromLTRB(36, 8, 8, 8),
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
@@ -602,7 +693,7 @@ class _SectionCardState extends State<_SectionCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SizedBox(
-                      width: 130,
+                      width: AppBreakpoints.isMobile(context) ? 96 : 130,
                       child: Text(
                         r.$1,
                         style: AppTextStyles.labelSmall(

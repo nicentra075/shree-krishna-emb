@@ -16,6 +16,7 @@ import 'package:shree_krishna_emb_admin/bloc/design_store/collections_cubit.dart
 import 'package:shree_krishna_emb_admin/bloc/design_store/designs_cubit.dart';
 import 'package:shree_krishna_emb_admin/bloc/design_store/home_layout_cubit.dart';
 import 'package:shree_krishna_emb_admin/bloc/media/media_library_cubit.dart';
+import 'package:shree_krishna_emb_admin/bloc/media/media_manager_cubit.dart';
 import 'package:shree_krishna_emb_admin/bloc/settings/notification_settings_cubit.dart';
 import 'package:shree_krishna_emb_admin/bloc/media/design_file_library_cubit.dart';
 import 'package:shree_krishna_emb_admin/bloc/payouts/payouts_cubit.dart';
@@ -215,6 +216,16 @@ Future<void> setupAdminServiceLocator(SharedPreferences prefs) async {
   );
   getIt.registerFactory<HomeLayoutCubit>(
     () => HomeLayoutCubit(repository: getIt<HomeConfigRepository>()),
+  );
+
+  // MEDIA page - all images + design files and what uses them
+  getIt.registerFactory<MediaManagerCubit>(
+    () => MediaManagerCubit(
+      media: getIt<MediaRepository>(),
+      files: getIt<DesignFileRepository>(),
+      catalog: getIt<CatalogRepository>(),
+      home: getIt<HomeConfigRepository>(),
+    ),
   );
 
   // PLATFORM CONFIG (`config/platform`) - fee/gst, payment mode, Razorpay keys

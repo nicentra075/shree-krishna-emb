@@ -11,19 +11,19 @@ class _Repo implements AdminNotificationsRepository {
 
   @override
   Stream<List<AppNotificationModel>> watch(String adminUid) => Stream.value(
-        itemsFor?.call(adminUid) ??
-            [
-              AppNotificationModel(
-                id: '1',
-                type: AppNotificationType.purchase,
-                title: 't',
-                body: 'b',
-                data: const {},
-                read: false,
-                createdAt: DateTime(2026),
-              ),
-            ],
-      );
+    itemsFor?.call(adminUid) ??
+        [
+          AppNotificationModel(
+            id: '1',
+            type: AppNotificationType.purchase,
+            title: 't',
+            body: 'b',
+            data: const {},
+            read: false,
+            createdAt: DateTime(2026),
+          ),
+        ],
+  );
 
   @override
   Future<Either<Failure, void>> delete(String id) async => const Right(null);
@@ -71,16 +71,19 @@ void main() {
     await c.close();
   });
 
-  test('start is idempotent for the same adminUid (no duplicate subscriptions)', () async {
-    var watchCalls = 0;
-    final repo = _RepoCountingWatch(() => watchCalls++);
-    final c = AdminNotificationsCubit(repository: repo);
-    c.start('admin1');
-    c.start('admin1');
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-    expect(watchCalls, 1);
-    await c.close();
-  });
+  test(
+    'start is idempotent for the same adminUid (no duplicate subscriptions)',
+    () async {
+      var watchCalls = 0;
+      final repo = _RepoCountingWatch(() => watchCalls++);
+      final c = AdminNotificationsCubit(repository: repo);
+      c.start('admin1');
+      c.start('admin1');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(watchCalls, 1);
+      await c.close();
+    },
+  );
 }
 
 class _RepoCountingWatch implements AdminNotificationsRepository {

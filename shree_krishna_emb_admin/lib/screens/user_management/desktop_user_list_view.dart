@@ -10,6 +10,9 @@ import 'package:shree_krishna_emb_admin/theme/app_theme.dart';
 import 'dialogs/user_edit_dialog.dart';
 import 'dialogs/user_details_dialog.dart';
 
+/// Room for View, Edit and the more menu, whatever the table's width.
+const double _kActionsWidth = 200;
+
 class DesktopUserListView extends StatefulWidget {
   const DesktopUserListView({super.key});
 
@@ -51,7 +54,7 @@ class _DesktopUserListViewState extends State<DesktopUserListView> {
               Text(
                 'User Management',
                 style: AppTextStyles.headlineMedium(
-                  color: AppTheme.primaryDark,
+                  color: Theme.of(context).colorScheme.primary,
                   fontWeight: FontWeight.w900,
                 ),
               ),
@@ -277,7 +280,7 @@ class _DesktopUserListViewState extends State<DesktopUserListView> {
                           // Actions column readable.
                           LayoutBuilder(
                             builder: (context, constraints) {
-                              const minTableWidth = 820.0;
+                              const minTableWidth = 900.0;
                               final tableWidth =
                                   constraints.maxWidth < minTableWidth
                                   ? minTableWidth
@@ -392,8 +395,8 @@ class _DesktopUserListViewState extends State<DesktopUserListView> {
                                                   ],
                                                 ),
                                               ),
-                                              Expanded(
-                                                flex: 20,
+                                              SizedBox(
+                                                width: _kActionsWidth,
                                                 child: Text(
                                                   'Actions',
                                                   style:
@@ -522,7 +525,7 @@ class _DesktopUserListViewState extends State<DesktopUserListView> {
                         user.role[0].toUpperCase(),
                       ),
                       style: AppTextStyles.labelSmall(
-                        color: AppTheme.primaryDark,
+                        color: Theme.of(context).colorScheme.primary,
                         fontWeight: FontWeight.w600,
                       ),
                       maxLines: 1,
@@ -570,8 +573,8 @@ class _DesktopUserListViewState extends State<DesktopUserListView> {
               ),
             ),
             // Actions
-            Expanded(
-              flex: 20,
+            SizedBox(
+              width: _kActionsWidth,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [

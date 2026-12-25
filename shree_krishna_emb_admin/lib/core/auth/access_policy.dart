@@ -34,6 +34,9 @@ class AccessPolicy {
 
   bool get canConfigurePlatform => isAdmin;
 
+  /// The Media page can change any design, so it is not for designers.
+  bool get canManageMedia => isAdmin;
+
   bool get canBroadcast => isAdmin;
 
   bool get canInitiateRefunds => isAdmin;

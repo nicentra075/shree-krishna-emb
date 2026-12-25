@@ -110,7 +110,7 @@ class _UploadZoneDialogState extends State<_UploadZoneDialog> {
                     child: Text(
                       title,
                       style: AppTextStyles.headlineMedium(
-                        color: AppTheme.primaryDark,
+                        color: Theme.of(context).colorScheme.primary,
                         fontWeight: FontWeight.w700,
                       ),
                       maxLines: 1,
@@ -156,7 +156,7 @@ class _UploadZoneDialogState extends State<_UploadZoneDialog> {
                       Icon(
                         Icons.cloud_upload_outlined,
                         size: 44,
-                        color: AppTheme.primaryDark,
+                        color: Theme.of(context).colorScheme.primary,
                       ),
                       const SizedBox(height: 10),
                       Text(

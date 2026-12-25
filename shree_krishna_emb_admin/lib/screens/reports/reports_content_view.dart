@@ -4,6 +4,7 @@ import 'package:get_it/get_it.dart';
 import 'package:intl/intl.dart';
 import 'package:shree_krishna_design_system/shree_krishna_design_system.dart';
 import 'package:shree_krishna_emb_admin/bloc/reports/reports_cubit.dart';
+import 'package:shree_krishna_emb_admin/core/utils/app_breakpoints.dart';
 import 'package:shree_krishna_emb_admin/core/utils/csv_exporter.dart';
 import 'package:shree_krishna_emb_admin/core/utils/responsive_snackbar.dart';
 import 'package:shree_krishna_emb_admin/data/datasources/firebase_reports_datasource.dart';
@@ -37,12 +38,12 @@ class _ReportsBody extends StatelessWidget {
         builder: (context, state) {
           final cubit = context.read<ReportsCubit>();
           return SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: EdgeInsets.all(AppBreakpoints.pagePadding(context)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _toolbar(context, state, cubit, strings, colorScheme),
-                const SizedBox(height: 20),
+                SizedBox(height: AppBreakpoints.isMobile(context) ? 16 : 20),
                 if (state.status == ReportsStatus.loading ||
                     state.status == ReportsStatus.initial)
                   const Padding(
@@ -68,6 +69,9 @@ class _ReportsBody extends StatelessWidget {
     dynamic strings,
     ColorScheme colorScheme,
   ) {
+    if (AppBreakpoints.isMobile(context)) {
+      return _compactToolbar(context, state, cubit, strings, colorScheme);
+    }
     final df = DateFormat('dd MMM yyyy');
     return Wrap(
       spacing: 12,
@@ -107,6 +111,61 @@ class _ReportsBody extends StatelessWidget {
           onPressed: (state.report?.lineItems.isEmpty ?? true)
               ? () {}
               : () => _exportLineItems(context, state, strings),
+        ),
+      ],
+    );
+  }
+
+  /// Phone toolbar: the date range, and both exports in one menu.
+  Widget _compactToolbar(
+    BuildContext context,
+    ReportsState state,
+    ReportsCubit cubit,
+    dynamic strings,
+    ColorScheme colorScheme,
+  ) {
+    final df = DateFormat('dd MMM yy');
+    PopupMenuItem<VoidCallback> export(String label, VoidCallback action) =>
+        PopupMenuItem(
+          value: action,
+          child: Text(
+            label,
+            style: AppTextStyles.bodyMedium(color: colorScheme.onSurface),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        );
+    return Row(
+      children: [
+        Expanded(
+          child: AppButton(
+            label: '${df.format(state.start)} - ${df.format(state.end)}',
+            leadingIcon: Icons.date_range,
+            variant: AppButtonVariant.outlined,
+            size: AppButtonSize.small,
+            isFullWidth: true,
+            onPressed: () => _pickRange(context, state, cubit),
+          ),
+        ),
+        const SizedBox(width: 4),
+        PopupMenuButton<VoidCallback>(
+          tooltip: strings.export,
+          enabled: state.report != null,
+          icon: const Icon(Icons.download),
+          iconColor: colorScheme.primary,
+          color: colorScheme.surface,
+          onSelected: (action) => action(),
+          itemBuilder: (_) => [
+            export(
+              strings.exportSalesSummary,
+              () => _exportSummary(context, state, strings),
+            ),
+            if (state.report?.lineItems.isNotEmpty ?? false)
+              export(
+                strings.exportLineItems,
+                () => _exportLineItems(context, state, strings),
+              ),
+          ],
         ),
       ],
     );
@@ -165,13 +224,16 @@ class _ReportsBody extends StatelessWidget {
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
-            final isMobile = constraints.maxWidth < 768;
-            final cardWidth = isMobile
-                ? constraints.maxWidth
-                : (constraints.maxWidth - 48) / 4;
+            // Two cards per row on phones, four when there is room.
+            final columns = constraints.maxWidth < AppBreakpoints.compactContent
+                ? 2
+                : 4;
+            final gap = AppBreakpoints.isMobile(context) ? 12.0 : 16.0;
+            final cardWidth =
+                (constraints.maxWidth - gap * (columns - 1)) / columns;
             return Wrap(
-              spacing: 16,
-              runSpacing: 16,
+              spacing: gap,
+              runSpacing: gap,
               children: [
                 _kpiCard(
                   context,
@@ -205,7 +267,7 @@ class _ReportsBody extends StatelessWidget {
             );
           },
         ),
-        const SizedBox(height: 24),
+        SizedBox(height: AppBreakpoints.isMobile(context) ? 16 : 24),
         LayoutBuilder(
           builder: (context, constraints) {
             final isMobile = constraints.maxWidth < 768;
@@ -250,7 +312,7 @@ class _ReportsBody extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     return Container(
       width: width,
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(AppBreakpoints.isMobile(context) ? 14 : 20),
       decoration: BoxDecoration(
         color: colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
@@ -269,14 +331,19 @@ class _ReportsBody extends StatelessWidget {
             child: Icon(icon, color: colorScheme.primary, size: 20),
           ),
           const SizedBox(height: 14),
-          Text(
-            value,
-            style: AppTextStyles.headlineMedium(
-              color: colorScheme.onSurface,
-              fontWeight: FontWeight.w800,
+          // Large amounts shrink to fit instead of being cut off.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: AppTextStyles.headlineMedium(
+                color: colorScheme.onSurface,
+                fontWeight: FontWeight.w800,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 4),
           Text(
@@ -300,7 +367,7 @@ class _ReportsBody extends StatelessWidget {
   ) {
     final colorScheme = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(AppBreakpoints.isMobile(context) ? 14 : 20),
       decoration: BoxDecoration(
         color: colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
@@ -343,7 +410,7 @@ class _ReportsBody extends StatelessWidget {
                         style: AppTextStyles.bodyMedium(
                           color: colorScheme.onSurface,
                         ),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -445,13 +512,14 @@ class _ReportsBody extends StatelessWidget {
         'Category',
         'Price (INR)',
         'Invoice',
+        'Transaction ID',
       ],
       r.lineItems
           .map(
             (li) => [
               li.orderId,
               li.isTest ? 'Test' : 'Live',
-              df.format(li.date),
+              df.format(li.date.toLocal()),
               li.buyerName,
               li.buyerEmail,
               li.status,
@@ -460,6 +528,7 @@ class _ReportsBody extends StatelessWidget {
               li.categoryName,
               li.price,
               li.invoiceNumber,
+              li.transactionId,
             ],
           )
           .toList(),

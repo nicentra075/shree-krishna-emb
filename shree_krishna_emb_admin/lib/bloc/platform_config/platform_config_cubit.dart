@@ -134,6 +134,46 @@ class PlatformConfigCubit extends Cubit<PlatformConfigState> {
     );
   }
 
+  /// Lets buyers zoom designs they haven't purchased (or not). Returns true on
+  /// success; on failure the previous value stays.
+  Future<bool> setZoomBeforePurchase({
+    required bool enabled,
+    required String updatedBy,
+  }) async {
+    final current = state.config;
+    if (current == null) return false;
+    emit(state.copyWith(status: PlatformConfigStatus.saving));
+    final result = await repository.setZoomBeforePurchase(
+      enabled: enabled,
+      updatedBy: updatedBy,
+    );
+    if (isClosed) return false;
+    return result.fold(
+      (failure) {
+        emit(
+          state.copyWith(
+            status: PlatformConfigStatus.error,
+            error: failure.message,
+          ),
+        );
+        return false;
+      },
+      (_) {
+        emit(
+          state.copyWith(
+            status: PlatformConfigStatus.loaded,
+            config: current.copyWith(
+              settings: PlatformSettingsModel.fromEntity(
+                current.settings.copyWith(zoomBeforePurchase: enabled),
+              ),
+            ),
+          ),
+        );
+        return true;
+      },
+    );
+  }
+
   /// Stores a Razorpay key secret for [mode] ('test' | 'live') securely. The
   /// plaintext is sent to the `setRazorpaySecret` Cloud Function, encrypted
   /// server-side, and never persisted anywhere the client can read. Returns

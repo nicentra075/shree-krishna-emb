@@ -43,6 +43,10 @@ class PlatformConfigState extends Equatable {
   /// Test payments go through the server like live ones when it has the secret.
   bool get useServerInTestMode => config?.testSecretSet ?? false;
 
+  /// Whether designs can be zoomed before they are purchased (admin setting).
+  /// False until the settings have loaded.
+  bool get zoomBeforePurchase => config?.settings.zoomBeforePurchase ?? false;
+
   String get buyerSupportEmail => config?.settings.supportEmail ?? '';
 
   PlatformConfigState copyWith({

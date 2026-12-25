@@ -31,10 +31,7 @@ class FirebaseDesignFileDataSource {
 
   Future<List<DesignFileAssetModel>> list() async {
     try {
-      final snap = await _col
-          .orderBy('createdAt', descending: true)
-          .limit(300)
-          .get();
+      final snap = await _col.orderBy('createdAt', descending: true).get();
       return snap.docs
           .map(
             (d) => DesignFileAssetModel.fromFirebaseJson({
@@ -88,7 +85,7 @@ class FirebaseDesignFileDataSource {
 
   Future<void> delete(DesignFileAssetModel asset) async {
     try {
-      await _storage.forceDeleteByUrl(asset.url);
+      await _storage.forceDeleteByUrl(asset.url, path: asset.path);
       await _col.doc(asset.id).delete();
     } on FirebaseException catch (e) {
       throw ServerException(message: e.message ?? 'Design file delete failed');

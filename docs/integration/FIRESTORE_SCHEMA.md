@@ -156,6 +156,7 @@ Read: public. Create/update: owner **only if** `exists(users/{uid}/purchases/{de
 | platformFeePercent | double (0–100, rules validate) |
 | gstPercent | double (0–100) |
 | razorpayKeyId | string — **publishable** test key (safe client-side; rotatable without app release) |
+| zoomBeforePurchase | bool — buyers may zoom design images before purchase (default false) |
 | supportEmail | string |
 | invoicePrefix | string `'SKE'` |
 | sellerName / sellerAddress / sellerGstin | string (invoice PDF header) |

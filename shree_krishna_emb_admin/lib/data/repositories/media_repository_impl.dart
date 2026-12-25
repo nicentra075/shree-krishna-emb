@@ -58,4 +58,33 @@ class MediaRepositoryImpl implements MediaRepository {
       return Left(UnknownFailure(e.toString()));
     }
   }
+
+  @override
+  Future<Either<Failure, Uint8List>> download({
+    String url = '',
+    String path = '',
+  }) async {
+    try {
+      return Right(await _dataSource.download(url: url, path: path));
+    } on ServerException catch (e) {
+      return Left(ServerFailure(e.message));
+    } catch (e) {
+      return Left(UnknownFailure(e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Failure, void>> deleteStored({
+    String url = '',
+    String path = '',
+  }) async {
+    try {
+      await _dataSource.deleteStored(url: url, path: path);
+      return const Right(null);
+    } on ServerException catch (e) {
+      return Left(ServerFailure(e.message));
+    } catch (e) {
+      return Left(UnknownFailure(e.toString()));
+    }
+  }
 }

@@ -122,7 +122,7 @@ class _DesignFileChooserState extends State<_DesignFileChooser> {
         title: Text(
           '${strings.addDesignFiles} · ${widget.format}',
           style: AppTextStyles.headlineMedium(
-            color: AppTheme.primaryDark,
+            color: Theme.of(context).colorScheme.primary,
             fontWeight: FontWeight.w700,
           ),
           maxLines: 1,
@@ -155,7 +155,7 @@ class _DesignFileChooserState extends State<_DesignFileChooser> {
                           value: _progress,
                           minHeight: 6,
                           backgroundColor: colorScheme.surfaceContainerHighest,
-                          color: AppTheme.primaryDark,
+                          color: Theme.of(context).colorScheme.primary,
                         ),
                       ),
                     ],
@@ -201,7 +201,7 @@ class _DesignFileChooserState extends State<_DesignFileChooser> {
   }) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: Icon(icon, color: AppTheme.primaryDark),
+      leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
       title: Text(
         label,
         style: AppTextStyles.bodyMedium(color: colorScheme.onSurface),
@@ -403,7 +403,7 @@ class DesignFilesField extends StatelessWidget {
           Icon(
             Icons.insert_drive_file_outlined,
             size: 18,
-            color: AppTheme.primaryDark,
+            color: Theme.of(context).colorScheme.primary,
           ),
           const SizedBox(width: 8),
           Expanded(

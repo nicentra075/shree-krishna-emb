@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:shree_krishna_design_system/shree_krishna_design_system.dart';
-import 'package:shree_krishna_emb_admin/theme/app_theme.dart';
 
 /// Border colour for form fields, clearly visible in light and dark mode.
 Color fieldBorderColor(BuildContext context) =>
@@ -39,7 +38,11 @@ class FormSection extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, size: 20, color: AppTheme.primaryDark),
+              Icon(
+                icon,
+                size: 20,
+                color: Theme.of(context).colorScheme.primary,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(

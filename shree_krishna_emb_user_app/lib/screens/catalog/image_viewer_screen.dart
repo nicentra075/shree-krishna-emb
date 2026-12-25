@@ -9,8 +9,9 @@ import 'package:shree_krishna_emb/widgets/watermark_overlay.dart';
 /// [images].
 ///
 /// Zooming is anti-piracy-gated: disabled by default so design details can't
-/// be inspected up close before purchase, and enabled ([allowZoom]) only when
-/// the viewer owns the design (product decision D1).
+/// be inspected up close before purchase, and enabled ([allowZoom]) when the
+/// viewer owns the design (product decision D1) or the admin allows zooming
+/// before purchase.
 class ImageViewerScreen extends StatefulWidget {
   final List<String> images;
   final int initialIndex;
@@ -50,8 +51,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       backgroundColor: Colors.black,
       body: Stack(
         children: [
-          // Swipeable pages. Pinch-zoom only for owners (D1) — non-owners
-          // must not view designs at high magnification before purchase.
+          // Swipeable pages; pinch-zoom only when allowed (D1).
           PageView.builder(
             controller: _controller,
             itemCount: count,

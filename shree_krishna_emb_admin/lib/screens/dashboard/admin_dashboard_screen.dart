@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
 import 'package:shree_krishna_emb_admin/core/auth/access_policy.dart';
+import 'package:shree_krishna_emb_admin/core/utils/app_breakpoints.dart';
 import 'package:shree_krishna_emb_admin/bloc/design_store/categories_cubit.dart';
 import 'package:shree_krishna_emb_admin/bloc/design_store/collections_cubit.dart';
 import 'package:shree_krishna_emb_admin/bloc/design_store/designs_cubit.dart';
@@ -18,6 +19,7 @@ import 'package:shree_krishna_emb_admin/data/datasources/firebase_dashboard_stat
 import 'package:shree_krishna_emb_admin/l10n/app_localization.dart';
 import 'package:shree_krishna_emb_admin/routes/app_routes.dart';
 import 'package:shree_krishna_emb_admin/domain/repositories/user_list_repository.dart';
+import 'package:shree_krishna_emb_admin/screens/media/media_content_view.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/design_store_content_view.dart';
 import 'package:shree_krishna_emb_admin/screens/notifications/admin_notifications_popup.dart';
 import 'package:shree_krishna_emb_admin/screens/notifications/admin_notifications_screen.dart';
@@ -100,6 +102,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final bellOffset = renderBox.localToGlobal(Offset.zero);
     final bellSize = renderBox.size;
     final screenSize = MediaQuery.of(context).size;
+    final isMobile = AppBreakpoints.isMobile(context);
 
     _notificationsOverlay = OverlayEntry(
       builder: (overlayContext) {
@@ -114,10 +117,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             ),
             Positioned(
               top: bellOffset.dy + bellSize.height + 8,
-              right: (screenSize.width - bellOffset.dx - bellSize.width).clamp(
-                8.0,
-                screenSize.width - 8.0,
-              ),
+              // Spans the screen on phones, where the bell is not at the edge.
+              left: isMobile ? 12 : null,
+              right: isMobile
+                  ? 12
+                  : (screenSize.width - bellOffset.dx - bellSize.width).clamp(
+                      8.0,
+                      screenSize.width - 8.0,
+                    ),
               child: AdminNotificationsPopup(
                 onClose: _closeNotificationsPopup,
                 onViewMore: () =>
@@ -146,8 +153,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final screenSize = MediaQuery.of(context).size;
-    final isMobile = screenSize.width < 768;
+    final isMobile = AppBreakpoints.isMobile(context);
 
     // Rebuild the dashboard subtree (sidebar, app bar, content) when the app
     // language changes. The already-pushed route won't rebuild just because
@@ -175,12 +181,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               // Mobile layout with drawer
               ? Scaffold(
                   key: _scaffoldKey,
-                  appBar: PreferredSize(
-                    preferredSize: const Size.fromHeight(70),
-                    child: _buildAppBar(isMobile),
-                  ),
+                  appBar: _buildMobileAppBar(),
                   drawer: _buildSidebar(),
-                  body: _buildContent(),
+                  // Keeps content clear of notches and the home indicator.
+                  body: SafeArea(top: false, child: _buildContent()),
                 )
               // Desktop layout with fixed sidebar
               : Scaffold(
@@ -190,13 +194,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       _buildSidebar(),
                       // Main content area (right side)
                       Expanded(
-                        child: Column(
-                          children: [
-                            // App bar
-                            _buildAppBar(isMobile),
-                            // Main content
-                            Expanded(child: _buildContent()),
-                          ],
+                        child: SafeArea(
+                          left: false,
+                          child: Column(
+                            children: [
+                              // App bar
+                              _buildAppBar(),
+                              // Main content
+                              Expanded(child: _buildContent()),
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -220,6 +227,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         return const SettingsContentView();
       case 'store':
         return const DesignStoreContentView();
+      case 'media':
+        if (!_policy.canManageMedia) return _buildDashboardContent();
+        return const MediaContentView();
       case 'transactions':
         return const TransactionsContentView();
       case 'reports':
@@ -236,7 +246,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   // Dashboard content
   Widget _buildDashboardContent() {
-    final isMobile = MediaQuery.of(context).size.width < 768;
+    final isMobile = AppBreakpoints.isMobile(context);
 
     return BlocProvider<DashboardStatsCubit>(
       create: (_) =>
@@ -249,9 +259,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildHeader(),
-                SizedBox(height: isMobile ? 24 : 32),
+                SizedBox(height: isMobile ? 16 : 32),
                 _buildKPISection(isMobile, statsState),
-                SizedBox(height: isMobile ? 24 : 32),
+                SizedBox(height: isMobile ? 16 : 32),
                 if (!isMobile)
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -288,7 +298,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   // User Management content with proper Material wrapper
   Widget _buildUserManagementContent() {
-    final isMobile = MediaQuery.of(context).size.width < 768;
+    final isMobile = AppBreakpoints.isMobile(context);
 
     return Material(
       color: Theme.of(context).scaffoldBackgroundColor,
@@ -302,8 +312,240 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
   }
 
-  // App Bar Widget
-  Widget _buildAppBar(bool isMobile) {
+  /// Name of the open section, shown in the phone app bar.
+  String get _sectionTitle {
+    final strings = AppLocalization.strings;
+    return switch (_selectedSection) {
+      'user_management' when _policy.canManageUsers => strings.users,
+      'settings' => strings.settings,
+      'store' => strings.designStore,
+      'media' when _policy.canManageMedia => strings.media,
+      'transactions' => strings.transactions,
+      'reports' => strings.reports,
+      'payouts' => strings.payouts,
+      'notifications' when _policy.canBroadcast =>
+        strings.adminNotificationsTitle,
+      _ => strings.dashboard,
+    };
+  }
+
+  /// Phone app bar: menu, section name, search, notifications and account.
+  /// Theme, settings and sign-out live in the account menu to save space.
+  PreferredSizeWidget _buildMobileAppBar() {
+    final colorScheme = Theme.of(context).colorScheme;
+    final strings = AppLocalization.strings;
+    return AppAppBar(
+      title: _sectionTitle,
+      titleStyle: AppTextStyles.headlineMedium(
+        color: colorScheme.onSurface,
+        fontWeight: FontWeight.w700,
+      ).copyWith(fontSize: 20),
+      elevation: 0,
+      leading: IconButton(
+        icon: Icon(Icons.menu, color: colorScheme.onSurface),
+        tooltip: MaterialLocalizations.of(context).openAppDrawerTooltip,
+        onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+      ),
+      actions: [
+        IconButton(
+          icon: Icon(Icons.search, color: colorScheme.onSurfaceVariant),
+          tooltip: strings.search,
+          visualDensity: VisualDensity.compact,
+          onPressed: () => _openGlobalSearch(context),
+        ),
+        if (_policy.canBroadcast)
+          _buildNotificationBell(
+            color: colorScheme.onSurfaceVariant,
+            visualDensity: VisualDensity.compact,
+          ),
+        _buildAccountMenu(),
+        const SizedBox(width: 4),
+      ],
+    );
+  }
+
+  /// Name shown for the signed-in staff member.
+  String _displayName(AdminAuthState authState) {
+    if (authState is! AdminAuthAuthenticated) return 'Admin User';
+    if (authState.name.isNotEmpty) return authState.name;
+    return authState.email.contains('@')
+        ? authState.email.split('@').first
+        : 'Admin User';
+  }
+
+  Widget _buildAvatar(String displayName, {double size = 40}) {
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        color: AppTheme.primaryDark,
+      ),
+      child: Text(
+        _initials(displayName),
+        style: AppTextStyles.labelMedium(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+
+  /// Avatar that opens the account details plus theme, settings and sign-out.
+  Widget _buildAccountMenu() {
+    final strings = AppLocalization.strings;
+    final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    PopupMenuItem<VoidCallback> item(
+      IconData icon,
+      String label,
+      VoidCallback onSelected,
+    ) => PopupMenuItem(
+      value: onSelected,
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: colorScheme.onSurfaceVariant),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              label,
+              style: AppTextStyles.bodyMedium(color: colorScheme.onSurface),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return BlocBuilder<AdminAuthBloc, AdminAuthState>(
+      builder: (context, authState) {
+        final displayName = _displayName(authState);
+        final isAuthed = authState is AdminAuthAuthenticated;
+        final role = isAuthed ? authState.role : '';
+        return PopupMenuButton<VoidCallback>(
+          tooltip: strings.profile,
+          position: PopupMenuPosition.under,
+          constraints: const BoxConstraints(minWidth: 240, maxWidth: 280),
+          color: colorScheme.surface,
+          onSelected: (action) => action(),
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              enabled: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    displayName,
+                    style: AppTextStyles.bodyMedium(
+                      color: colorScheme.onSurface,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (role.isNotEmpty)
+                    Text(
+                      role.toUpperCase(),
+                      style: AppTextStyles.labelSmall(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                ],
+              ),
+            ),
+            const PopupMenuDivider(),
+            item(
+              isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+              isDark ? strings.lightMode : strings.darkMode,
+              () => this.context.read<ThemeCubit>().setMode(
+                isDark ? ThemeMode.light : ThemeMode.dark,
+              ),
+            ),
+            item(
+              Icons.settings_outlined,
+              strings.settings,
+              () => setState(() => _selectedSection = 'settings'),
+            ),
+            item(
+              Icons.logout,
+              strings.logout,
+              () => _confirmLogout(this.context),
+            ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: _buildAvatar(displayName, size: 32),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Bell with the unread count; opens the notifications preview.
+  Widget _buildNotificationBell({
+    required Color color,
+    VisualDensity? visualDensity,
+  }) {
+    return BlocBuilder<AdminNotificationsCubit, AdminNotificationsState>(
+      bloc: GetIt.instance<AdminNotificationsCubit>(),
+      builder: (context, notifState) {
+        final unread = notifState.unreadCount;
+        return Stack(
+          key: _notificationBellKey,
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: [
+            IconButton(
+              icon: const Icon(Icons.notifications_outlined, size: 24),
+              color: color,
+              tooltip: AppLocalization.strings.adminNotificationsTitle,
+              visualDensity: visualDensity,
+              onPressed: () => _toggleNotificationsPopup(this.context),
+            ),
+            if (unread > 0)
+              Positioned(
+                right: 4,
+                top: 4,
+                // Taps on the badge reach the button below it.
+                child: IgnorePointer(
+                  child: Container(
+                    padding: const EdgeInsets.all(2),
+                    constraints: const BoxConstraints(
+                      minWidth: 16,
+                      minHeight: 16,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.error,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text(
+                      unread > 9 ? '9+' : '$unread',
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onError,
+                        fontSize: 9,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  // Desktop app bar
+  Widget _buildAppBar() {
     final colorScheme = Theme.of(context).colorScheme;
     return Container(
       decoration: BoxDecoration(
@@ -317,18 +559,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         ],
       ),
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: isMobile ? 12 : 24,
-          vertical: 8,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
         child: Row(
           children: [
-            if (isMobile)
-              IconButton(
-                icon: const Icon(Icons.menu),
-                onPressed: () => _scaffoldKey.currentState?.openDrawer(),
-              ),
-            if (!isMobile) const SizedBox(width: 8),
+            const SizedBox(width: 8),
             Expanded(
               // Acts as a launcher: tapping opens the global search dialog
               // (designs / categories / collections by name).
@@ -400,52 +634,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               },
             ),
             if (_policy.canBroadcast)
-              BlocBuilder<AdminNotificationsCubit, AdminNotificationsState>(
-                bloc: GetIt.instance<AdminNotificationsCubit>(),
-                builder: (context, notifState) {
-                  final unread = notifState.unreadCount;
-                  return Stack(
-                    key: _notificationBellKey,
-                    clipBehavior: Clip.none,
-                    children: [
-                      IconButton(
-                        icon: const Icon(
-                          Icons.notifications_outlined,
-                          size: 24,
-                        ),
-                        color: Colors.grey.withValues(alpha: 0.6),
-                        onPressed: () => _toggleNotificationsPopup(context),
-                      ),
-                      if (unread > 0)
-                        Positioned(
-                          right: 6,
-                          top: 6,
-                          child: Container(
-                            padding: const EdgeInsets.all(2),
-                            constraints: const BoxConstraints(
-                              minWidth: 16,
-                              minHeight: 16,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Theme.of(context).colorScheme.error,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Text(
-                              unread > 9 ? '9+' : '$unread',
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.onError,
-                                fontSize: 9,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  );
-                },
-              ),
+              _buildNotificationBell(color: Colors.grey.withValues(alpha: 0.6)),
             IconButton(
               icon: const Icon(Icons.settings_outlined, size: 24),
               color: Colors.grey.withValues(alpha: 0.6),
@@ -454,14 +643,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             const SizedBox(width: 8),
             BlocBuilder<AdminAuthBloc, AdminAuthState>(
               builder: (context, authState) {
-                final isAuthed = authState is AdminAuthAuthenticated;
-                final email = isAuthed ? authState.email : '';
-                final displayName = isAuthed && authState.name.isNotEmpty
-                    ? authState.name
-                    : (email.contains('@')
-                          ? email.split('@').first
-                          : 'Admin User');
-                final role = isAuthed ? authState.role : '';
+                final displayName = _displayName(authState);
+                final role = authState is AdminAuthAuthenticated
+                    ? authState.role
+                    : '';
                 return Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
@@ -472,49 +657,37 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     // shrink-wrap its children (no flex/Expanded here).
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            displayName,
-                            style: AppTextStyles.labelMedium(
-                              color: Theme.of(context).colorScheme.onSurface,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (role.isNotEmpty)
+                      ConstrainedBox(
+                        // A long name must not push the avatar off the bar.
+                        constraints: const BoxConstraints(maxWidth: 160),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
                             Text(
-                              role.toUpperCase(),
-                              style: AppTextStyles.labelSmall(
-                                color: Colors.grey.withValues(alpha: 0.6),
-                                fontWeight: FontWeight.w500,
+                              displayName,
+                              style: AppTextStyles.labelMedium(
+                                color: Theme.of(context).colorScheme.onSurface,
+                                fontWeight: FontWeight.w600,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                        ],
+                            if (role.isNotEmpty)
+                              Text(
+                                role.toUpperCase(),
+                                style: AppTextStyles.labelSmall(
+                                  color: Colors.grey.withValues(alpha: 0.6),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                          ],
+                        ),
                       ),
                       const SizedBox(width: 12),
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AppTheme.primaryDark,
-                        ),
-                        child: Center(
-                          child: Text(
-                            _initials(displayName),
-                            style: AppTextStyles.labelMedium(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
+                      _buildAvatar(displayName),
                     ],
                   ),
                 );
@@ -528,9 +701,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   // Sidebar Widget
   Widget _buildSidebar() {
-    final isMobile = MediaQuery.of(context).size.width < 768;
+    final isMobile = AppBreakpoints.isMobile(context);
 
     return Container(
+      key: const ValueKey('admin-sidebar'),
       width: isMobile ? 280 : 260,
       decoration: BoxDecoration(
         color: AppTheme.primaryDark,
@@ -542,124 +716,150 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           ),
         ],
       ),
-      child: Column(
-        children: [
-          // Logo Section
-          Padding(
-            padding: EdgeInsets.all(isMobile ? 20 : 16),
-            child: Column(
+      child: SafeArea(
+        right: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final header = _buildSidebarHeader(isMobile);
+            final menu = _buildSidebarMenu();
+            final footer = _buildSidebarFooter();
+            // Short screens (a phone in landscape) scroll as one list, or the
+            // pinned header and footer would leave no room for the menu.
+            if (constraints.maxHeight < 560) {
+              return SingleChildScrollView(
+                child: Column(children: [header, menu, footer]),
+              );
+            }
+            return Column(
               children: [
-                const BrandLogo(size: 64),
-                const SizedBox(height: 12),
-                Text(
-                  AppLocalization.strings.adminPanel,
-                  style: AppTextStyles.labelMedium(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                header,
+                Expanded(child: SingleChildScrollView(child: menu)),
+                footer,
               ],
-            ),
-          ),
-          const Divider(color: Colors.white24, height: 1),
-
-          // Menu Items
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Column(
-                children: [
-                  _buildSidebarItem(
-                    icon: Icons.dashboard_outlined,
-                    label: AppLocalization.strings.dashboard,
-                    isActive: _selectedSection == 'dashboard',
-                    onTap: () => setState(() => _selectedSection = 'dashboard'),
-                  ),
-                  // Approval Queue is a Phase 2 feature — no sidebar entry
-                  // until the screen actually exists.
-                  _buildSidebarItem(
-                    icon: Icons.store_outlined,
-                    label: AppLocalization.strings.designStore,
-                    isActive: _selectedSection == 'store',
-                    onTap: () => setState(() => _selectedSection = 'store'),
-                  ),
-                  if (_policy.canManageUsers)
-                    _buildSidebarItem(
-                      icon: Icons.people_outline,
-                      label: AppLocalization.strings.userManagement,
-                      isActive: _selectedSection == 'user_management',
-                      onTap: () =>
-                          setState(() => _selectedSection = 'user_management'),
-                    ),
-                  _buildSidebarItem(
-                    icon: Icons.swap_horiz,
-                    label: AppLocalization.strings.transactions,
-                    isActive: _selectedSection == 'transactions',
-                    onTap: () =>
-                        setState(() => _selectedSection = 'transactions'),
-                  ),
-                  _buildSidebarItem(
-                    icon: Icons.account_balance_wallet,
-                    label: AppLocalization.strings.payouts,
-                    isActive: _selectedSection == 'payouts',
-                    onTap: () => setState(() => _selectedSection = 'payouts'),
-                  ),
-                  _buildSidebarItem(
-                    icon: Icons.assessment_outlined,
-                    label: AppLocalization.strings.reports,
-                    isActive: _selectedSection == 'reports',
-                    onTap: () => setState(() => _selectedSection = 'reports'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          const Divider(color: Colors.white24, height: 1),
-
-          // Footer
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                if (_policy.canBroadcast) ...[
-                  BlocBuilder<AdminNotificationsCubit, AdminNotificationsState>(
-                    bloc: GetIt.instance<AdminNotificationsCubit>(),
-                    builder: (context, notifState) {
-                      return _buildSidebarItem(
-                        icon: Icons.notifications_outlined,
-                        label: AppLocalization.strings.adminNotificationsTitle,
-                        isActive: _selectedSection == 'notifications',
-                        onTap: () =>
-                            setState(() => _selectedSection = 'notifications'),
-                        badgeCount: notifState.unreadCount,
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                _buildSidebarItem(
-                  icon: Icons.settings_outlined,
-                  label: AppLocalization.strings.settings,
-                  isActive: _selectedSection == 'settings',
-                  onTap: () => setState(() => _selectedSection = 'settings'),
-                ),
-                const SizedBox(height: 12),
-                _buildSidebarItem(
-                  icon: Icons.logout,
-                  label: AppLocalization.strings.logout,
-                  isActive: false,
-                  onTap: () => _confirmLogout(context),
-                ),
-              ],
-            ),
-          ),
-        ],
+            );
+          },
+        ),
       ),
     );
   }
+
+  Widget _buildSidebarHeader(bool isMobile) => Column(
+    children: [
+      Padding(
+        padding: EdgeInsets.all(isMobile ? 20 : 16),
+        child: Column(
+          children: [
+            const BrandLogo(size: 64),
+            const SizedBox(height: 12),
+            Text(
+              AppLocalization.strings.adminPanel,
+              style: AppTextStyles.labelMedium(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+      const Divider(color: Colors.white24, height: 1),
+    ],
+  );
+
+  Widget _buildSidebarMenu() => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 16),
+    child: Column(
+      children: [
+        _buildSidebarItem(
+          icon: Icons.dashboard_outlined,
+          label: AppLocalization.strings.dashboard,
+          isActive: _selectedSection == 'dashboard',
+          onTap: () => setState(() => _selectedSection = 'dashboard'),
+        ),
+        // Approval Queue is a Phase 2 feature — no sidebar entry
+        // until the screen actually exists.
+        _buildSidebarItem(
+          icon: Icons.store_outlined,
+          label: AppLocalization.strings.designStore,
+          isActive: _selectedSection == 'store',
+          onTap: () => setState(() => _selectedSection = 'store'),
+        ),
+        if (_policy.canManageMedia)
+          _buildSidebarItem(
+            icon: Icons.photo_library_outlined,
+            label: AppLocalization.strings.media,
+            isActive: _selectedSection == 'media',
+            onTap: () => setState(() => _selectedSection = 'media'),
+          ),
+        if (_policy.canManageUsers)
+          _buildSidebarItem(
+            icon: Icons.people_outline,
+            label: AppLocalization.strings.userManagement,
+            isActive: _selectedSection == 'user_management',
+            onTap: () => setState(() => _selectedSection = 'user_management'),
+          ),
+        _buildSidebarItem(
+          icon: Icons.swap_horiz,
+          label: AppLocalization.strings.transactions,
+          isActive: _selectedSection == 'transactions',
+          onTap: () => setState(() => _selectedSection = 'transactions'),
+        ),
+        _buildSidebarItem(
+          icon: Icons.account_balance_wallet,
+          label: AppLocalization.strings.payouts,
+          isActive: _selectedSection == 'payouts',
+          onTap: () => setState(() => _selectedSection = 'payouts'),
+        ),
+        _buildSidebarItem(
+          icon: Icons.assessment_outlined,
+          label: AppLocalization.strings.reports,
+          isActive: _selectedSection == 'reports',
+          onTap: () => setState(() => _selectedSection = 'reports'),
+        ),
+      ],
+    ),
+  );
+
+  Widget _buildSidebarFooter() => Column(
+    children: [
+      const Divider(color: Colors.white24, height: 1),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          children: [
+            if (_policy.canBroadcast) ...[
+              BlocBuilder<AdminNotificationsCubit, AdminNotificationsState>(
+                bloc: GetIt.instance<AdminNotificationsCubit>(),
+                builder: (context, notifState) {
+                  return _buildSidebarItem(
+                    icon: Icons.notifications_outlined,
+                    label: AppLocalization.strings.adminNotificationsTitle,
+                    isActive: _selectedSection == 'notifications',
+                    onTap: () =>
+                        setState(() => _selectedSection = 'notifications'),
+                    badgeCount: notifState.unreadCount,
+                  );
+                },
+              ),
+            ],
+            _buildSidebarItem(
+              icon: Icons.settings_outlined,
+              label: AppLocalization.strings.settings,
+              isActive: _selectedSection == 'settings',
+              onTap: () => setState(() => _selectedSection = 'settings'),
+            ),
+            _buildSidebarItem(
+              icon: Icons.logout,
+              label: AppLocalization.strings.logout,
+              isActive: false,
+              onTap: () => _confirmLogout(context),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 
   // Confirms before signing out — navigation to login happens via the
   // AdminAuthBloc listener once the session is cleared.
@@ -839,9 +1039,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final cardWidth = isMobile
-            ? constraints.maxWidth
-            : (constraints.maxWidth - 48) / 4;
+        // Two cards per row on phones, four when there is room.
+        final columns = constraints.maxWidth < AppBreakpoints.compactContent
+            ? 2
+            : 4;
+        final gap = isMobile ? 12.0 : 16.0;
+        final cardWidth =
+            (constraints.maxWidth - gap * (columns - 1)) / columns;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -851,8 +1055,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               const SizedBox(height: 16),
             ],
             Wrap(
-              spacing: 16,
-              runSpacing: 16,
+              spacing: gap,
+              runSpacing: gap,
               children: [
                 _buildKPICard(
                   width: cardWidth,
@@ -953,9 +1157,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     required bool trendPositive,
     bool isLoading = false,
   }) {
+    final isMobile = AppBreakpoints.isMobile(context);
     return Container(
       width: width,
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(isMobile ? 14 : 20),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
@@ -989,7 +1194,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               size: 20,
             ),
           ),
-          const SizedBox(height: 16),
+          SizedBox(height: isMobile ? 12 : 16),
           Text(
             label,
             style: AppTextStyles.labelSmall(
@@ -998,7 +1203,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: isMobile ? 4 : 8),
           if (isLoading)
             AppShimmer(
               child: Container(
@@ -1011,16 +1216,21 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ),
             )
           else
-            Text(
-              value,
-              style: AppTextStyles.headlineMedium(
-                color: Theme.of(context).colorScheme.onSurface,
-                fontWeight: FontWeight.w900,
+            // Large amounts shrink to fit instead of being cut off.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: AppTextStyles.headlineMedium(
+                  color: Theme.of(context).colorScheme.onSurface,
+                  fontWeight: FontWeight.w900,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
             ),
-          const SizedBox(height: 12),
+          SizedBox(height: isMobile ? 6 : 12),
           Text(
             trend,
             style: AppTextStyles.bodySmall(
@@ -1047,10 +1257,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final money = NumberFormat.decimalPattern();
 
     return Container(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isMobile ? 16 : 24),
       decoration: BoxDecoration(
         color: colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colorScheme.outline.withValues(alpha: 0.2)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.05),
@@ -1250,14 +1461,21 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              AppLocalization.strings.recentActivity,
-              style: AppTextStyles.headlineMedium(
-                color: Theme.of(context).colorScheme.onSurface,
-                fontWeight: FontWeight.w700,
+            Expanded(
+              child: Text(
+                AppLocalization.strings.recentActivity,
+                style: AppBreakpoints.isMobile(context)
+                    ? AppTextStyles.bodyLarge(
+                        color: Theme.of(context).colorScheme.onSurface,
+                        fontWeight: FontWeight.w700,
+                      )
+                    : AppTextStyles.headlineMedium(
+                        color: Theme.of(context).colorScheme.onSurface,
+                        fontWeight: FontWeight.w700,
+                      ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
             ),
             TextButton(
               onPressed: () => setState(() => _selectedSection = 'store'),
@@ -1378,15 +1596,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      type,
-                      style: AppTextStyles.labelSmall(
-                        color: Theme.of(context).colorScheme.primary,
-                        fontWeight: FontWeight.w600,
+                    Flexible(
+                      child: Text(
+                        type,
+                        style: AppTextStyles.labelSmall(
+                          color: Theme.of(context).colorScheme.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
+                    const SizedBox(width: 8),
                     Text(
                       timestamp,
                       style: AppTextStyles.bodySmall(

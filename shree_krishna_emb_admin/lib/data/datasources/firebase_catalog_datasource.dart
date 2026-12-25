@@ -38,6 +38,7 @@ abstract class CatalogDataSource {
   Future<DesignModel> createDesign(DesignModel design);
   Future<void> updateDesign(DesignModel design);
   Future<void> deleteDesign(String id);
+  Future<void> removeMediaFromDesign(String designId, String mediaKey);
   Future<void> protectDesignFiles();
 }
 
@@ -370,6 +371,30 @@ class FirebaseCatalogDataSource implements CatalogDataSource {
     } catch (e, s) {
       AppLogger.logError('protectDesignFiles', error: e, stackTrace: s);
       throw ServerException(message: 'Could not protect design files');
+    }
+  }
+
+  @override
+  Future<void> removeMediaFromDesign(String designId, String mediaKey) async {
+    try {
+      final ref = _designsRef.doc(designId);
+      await _firestore.runTransaction((tx) async {
+        final snap = await tx.get(ref);
+        final data = snap.data();
+        if (data == null) return;
+        final update = DesignModel.fromFirebaseJson({
+          ...data,
+          'id': designId,
+        }).updateWithoutMedia(mediaKey);
+        if (update.isNotEmpty) tx.update(ref, update);
+      });
+      _designs = null;
+    } on FirebaseException catch (e, s) {
+      AppLogger.logError('removeMediaFromDesign', error: e, stackTrace: s);
+      throw ServerException(message: e.message ?? 'Failed to update design');
+    } catch (e, s) {
+      AppLogger.logError('removeMediaFromDesign', error: e, stackTrace: s);
+      throw ServerException(message: 'Unexpected error: $e');
     }
   }
 

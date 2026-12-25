@@ -53,6 +53,9 @@ class AppAppBar extends StatelessWidget implements PreferredSizeWidget {
   /// Custom height of the AppBar
   final double appBarHeight;
 
+  /// Overrides the default title style, e.g. for bars with many actions.
+  final TextStyle? titleStyle;
+
   const AppAppBar({
     required this.title,
     this.subtitle,
@@ -67,6 +70,7 @@ class AppAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.bottomBorderColor,
     this.titlePadding = const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
     this.appBarHeight = 56,
+    this.titleStyle,
     super.key,
   });
 
@@ -100,10 +104,11 @@ class AppAppBar extends StatelessWidget implements PreferredSizeWidget {
             )
           : null,
       iconTheme: IconThemeData(color: primaryColor),
-      titleTextStyle: AppTextStyles.headlineMedium(
-        color: primaryColor,
-        fontWeight: FontWeight.w600,
-      ),
+      titleTextStyle: titleStyle ??
+          AppTextStyles.headlineMedium(
+            color: primaryColor,
+            fontWeight: FontWeight.w600,
+          ),
     );
   }
 

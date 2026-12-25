@@ -8,6 +8,7 @@ import 'package:shree_krishna_design_system/shree_krishna_design_system.dart';
 import 'package:shree_krishna_emb_admin/bloc/design_store/collections_cubit.dart'
     show CatalogStatus, kCatalogPageSizeOptions;
 import 'package:shree_krishna_emb_admin/bloc/transactions/orders_cubit.dart';
+import 'package:shree_krishna_emb_admin/core/utils/app_breakpoints.dart';
 import 'package:shree_krishna_emb_admin/l10n/app_localization.dart';
 import 'package:shree_krishna_emb_admin/screens/transactions/order_detail_dialog.dart';
 import 'package:shree_krishna_emb_admin/screens/transactions/widgets/order_status_chip.dart';
@@ -43,7 +44,7 @@ class _TransactionsBodyState extends State<_TransactionsBody> {
     super.dispose();
   }
 
-  String _fmtDate(DateTime d) => DateFormat('dd MMM yyyy').format(d);
+  String _fmtDate(DateTime d) => DateFormat('dd MMM yyyy').format(d.toLocal());
 
   @override
   Widget build(BuildContext context) {
@@ -120,8 +121,9 @@ class _TransactionsBodyState extends State<_TransactionsBody> {
         ),
       );
     }
+    final sidePadding = AppBreakpoints.pagePadding(context);
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+      padding: EdgeInsets.fromLTRB(sidePadding, 8, sidePadding, 24),
       itemCount: state.orders.length,
       separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (context, index) {
@@ -199,11 +201,12 @@ class _Toolbar extends StatelessWidget {
       prefixIcon: const Icon(Icons.search, size: 20),
       onChanged: onSearch,
     );
+    final dateLabel = state.start != null
+        ? '${DateFormat('dd MMM').format(state.start!)} - '
+              '${DateFormat('dd MMM').format(state.end!)}'
+        : strings.selectDateRange;
     final dateButton = AppButton(
-      label: state.start != null
-          ? '${DateFormat('dd MMM').format(state.start!)} - '
-                '${DateFormat('dd MMM').format(state.end!)}'
-          : strings.selectDateRange,
+      label: dateLabel,
       leadingIcon: Icons.date_range,
       variant: AppButtonVariant.secondary,
       size: AppButtonSize.medium,
@@ -223,7 +226,9 @@ class _Toolbar extends StatelessWidget {
         : null;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
+      padding: AppBreakpoints.isMobile(context)
+          ? const EdgeInsets.fromLTRB(16, 12, 16, 4)
+          : const EdgeInsets.fromLTRB(24, 20, 24, 12),
       child: LayoutBuilder(
         builder: (context, constraints) {
           // Wide: search grows to fill, controls sit on the right.
@@ -247,18 +252,31 @@ class _Toolbar extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               search,
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                crossAxisAlignment: WrapCrossAlignment.center,
+              const SizedBox(height: 8),
+              Row(
                 children: [
-                  _StatusDropdown(
-                    value: state.statusFilter,
-                    onChanged: onStatus,
+                  Expanded(
+                    child: _StatusDropdown(
+                      value: state.statusFilter,
+                      onChanged: onStatus,
+                      isExpanded: true,
+                    ),
                   ),
-                  dateButton,
-                  ?clearButton,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _DateField(
+                      label: dateLabel,
+                      isSet: state.start != null,
+                      onTap: onPickDateRange,
+                    ),
+                  ),
+                  if (hasFilters)
+                    IconButton(
+                      tooltip: strings.clearFilters,
+                      icon: const Icon(Icons.filter_alt_off_outlined),
+                      color: colorScheme.primary,
+                      onPressed: onClear,
+                    ),
                 ],
               ),
             ],
@@ -269,11 +287,69 @@ class _Toolbar extends StatelessWidget {
   }
 }
 
+/// Date-range filter drawn like the status dropdown beside it, for phones.
+class _DateField extends StatelessWidget {
+  final String label;
+  final bool isSet;
+  final VoidCallback onTap;
+
+  const _DateField({
+    required this.label,
+    required this.isSet,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Material(
+      color: colorScheme.surfaceContainerHighest,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: BorderSide(color: colorScheme.outline.withValues(alpha: 0.3)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: AppTextStyles.labelMedium(
+                    color: isSet ? colorScheme.primary : colorScheme.onSurface,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.date_range,
+                size: 18,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _StatusDropdown extends StatelessWidget {
   final String? value;
   final ValueChanged<String?> onChanged;
+  final bool isExpanded;
 
-  const _StatusDropdown({required this.value, required this.onChanged});
+  const _StatusDropdown({
+    required this.value,
+    required this.onChanged,
+    this.isExpanded = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -316,6 +392,7 @@ class _StatusDropdown extends StatelessWidget {
         child: DropdownButton<String?>(
           value: value,
           isDense: true,
+          isExpanded: isExpanded,
           dropdownColor: colorScheme.surface,
           icon: Icon(
             Icons.arrow_drop_down,
@@ -530,7 +607,9 @@ class _PaginationFooter extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+      padding: AppBreakpoints.isMobile(context)
+          ? const EdgeInsets.fromLTRB(16, 4, 4, 4)
+          : const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
       decoration: BoxDecoration(
         color: colorScheme.surface,
         border: Border(

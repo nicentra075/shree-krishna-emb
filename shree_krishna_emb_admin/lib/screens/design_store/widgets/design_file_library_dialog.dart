@@ -92,7 +92,7 @@ class _DesignFileLibraryDialogState extends State<_DesignFileLibraryDialog> {
                     child: Text(
                       strings.designFileLibrary,
                       style: AppTextStyles.headlineMedium(
-                        color: AppTheme.primaryDark,
+                        color: Theme.of(context).colorScheme.primary,
                         fontWeight: FontWeight.w700,
                       ),
                       maxLines: 1,
@@ -215,7 +215,7 @@ class _DesignFileLibraryDialogState extends State<_DesignFileLibraryDialog> {
                         value: state.batchProgress,
                         minHeight: 6,
                         backgroundColor: colorScheme.surfaceContainerHighest,
-                        color: AppTheme.primaryDark,
+                        color: Theme.of(context).colorScheme.primary,
                       ),
                     ),
                   ],
@@ -378,7 +378,7 @@ class _DesignFileLibraryDialogState extends State<_DesignFileLibraryDialog> {
                 ),
               Icon(
                 Icons.insert_drive_file_outlined,
-                color: AppTheme.primaryDark,
+                color: Theme.of(context).colorScheme.primary,
                 size: 24,
               ),
               const SizedBox(width: 12),
@@ -435,7 +435,7 @@ class _DesignFileLibraryDialogState extends State<_DesignFileLibraryDialog> {
       child: Text(
         format,
         style: AppTextStyles.labelSmall(
-          color: AppTheme.primaryDark,
+          color: Theme.of(context).colorScheme.primary,
           fontWeight: FontWeight.w700,
         ),
         maxLines: 1,

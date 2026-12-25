@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
 import 'package:shree_krishna_design_system/shree_krishna_design_system.dart';
 import 'package:shree_krishna_emb_admin/bloc/payouts/payouts_cubit.dart';
+import 'package:shree_krishna_emb_admin/core/utils/app_breakpoints.dart';
 import 'package:shree_krishna_emb_admin/data/datasources/firebase_payouts_datasource.dart';
 import 'package:shree_krishna_emb_admin/l10n/app_localization.dart';
 
@@ -33,27 +34,32 @@ class _PayoutsBody extends StatelessWidget {
       child: BlocBuilder<PayoutsCubit, PayoutsState>(
         builder: (context, state) {
           final cubit = context.read<PayoutsCubit>();
+          final isMobile = AppBreakpoints.isMobile(context);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
+                padding: isMobile
+                    ? const EdgeInsets.fromLTRB(16, 12, 16, 4)
+                    : const EdgeInsets.fromLTRB(24, 20, 24, 8),
                 child: Row(
                   children: [
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            strings.payouts,
-                            style: AppTextStyles.headlineMedium(
-                              color: colorScheme.onSurface,
-                              fontWeight: FontWeight.w800,
+                          if (!isMobile) ...[
+                            Text(
+                              strings.payouts,
+                              style: AppTextStyles.headlineMedium(
+                                color: colorScheme.onSurface,
+                                fontWeight: FontWeight.w800,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 4),
+                            const SizedBox(height: 4),
+                          ],
                           Text(
                             strings.payoutsInterimNote,
                             style: AppTextStyles.bodySmall(
@@ -66,8 +72,10 @@ class _PayoutsBody extends StatelessWidget {
                       ),
                     ),
                     if (state.status == PayoutsStatus.loaded &&
-                        state.earnings.isNotEmpty)
+                        state.earnings.isNotEmpty) ...[
+                      const SizedBox(width: 12),
                       _totalBadge(context, state.totalOwed, strings),
+                    ],
                   ],
                 ),
               ),
@@ -152,8 +160,9 @@ class _PayoutsBody extends StatelessWidget {
         ),
       );
     }
+    final sidePadding = AppBreakpoints.pagePadding(context);
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+      padding: EdgeInsets.fromLTRB(sidePadding, 8, sidePadding, 24),
       itemCount: state.earnings.length,
       separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (context, index) =>
@@ -206,7 +215,7 @@ class _PayoutsBody extends StatelessWidget {
                   style: AppTextStyles.labelSmall(
                     color: colorScheme.onSurfaceVariant,
                   ),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
               ],

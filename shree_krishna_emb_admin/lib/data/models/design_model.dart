@@ -1,5 +1,7 @@
 import 'package:shree_krishna_emb_admin/data/models/catalog_parse.dart';
 import 'package:shree_krishna_emb_admin/domain/entities/design.dart';
+import 'package:shree_krishna_emb_admin/domain/entities/media_item.dart'
+    show mediaKey;
 
 class DesignModel extends DesignEntity {
   const DesignModel({
@@ -130,6 +132,28 @@ class DesignModel extends DesignEntity {
       DesignModel.fromFirebaseJson(json);
 
   Map<String, dynamic> toApiJson() => toFirebaseJson();
+
+  /// The fields to change so this design no longer uses the file with [key];
+  /// empty when it doesn't use it. A format left without files is dropped.
+  Map<String, dynamic> updateWithoutMedia(String key) {
+    final keptImages = images.where((u) => mediaKey(url: u) != key).toList();
+    final keptFiles = designFiles
+        .where((f) => mediaKey(url: f.url, path: f.path) != key)
+        .toList();
+    bool hasFiles(List<DesignFileRef> files, String format) =>
+        files.any((f) => f.format == format);
+    final formats = designFormats
+        .where((f) => hasFiles(keptFiles, f) || !hasFiles(designFiles, f))
+        .toList();
+    return {
+      if (keptImages.length != images.length) 'images': keptImages,
+      if (keptFiles.length != designFiles.length) ...{
+        'designFiles': keptFiles.map((f) => f.toMap()).toList(),
+        'designFormats': formats,
+        'designFormat': formats.join(', '),
+      },
+    };
+  }
 
   /// Prefers the `designFormats` list; falls back to splitting the legacy
   /// `designFormat` string so older docs still surface their formats.

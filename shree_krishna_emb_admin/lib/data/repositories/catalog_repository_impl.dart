@@ -102,6 +102,12 @@ class CatalogRepositoryImpl implements CatalogRepository {
       _guard(() => _dataSource.deleteDesign(id));
 
   @override
+  Future<Either<Failure, void>> removeMediaFromDesign(
+    String designId,
+    String mediaKey,
+  ) => _guard(() => _dataSource.removeMediaFromDesign(designId, mediaKey));
+
+  @override
   Future<Either<Failure, void>> protectDesignFiles() =>
       _guard(_dataSource.protectDesignFiles);
 }

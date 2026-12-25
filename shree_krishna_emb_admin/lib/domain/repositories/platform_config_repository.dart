@@ -23,6 +23,12 @@ abstract class PlatformConfigRepository {
     required String updatedBy,
   });
 
+  /// Lets buyers zoom designs they haven't purchased (or not).
+  Future<Either<Failure, void>> setZoomBeforePurchase({
+    required bool enabled,
+    required String updatedBy,
+  });
+
   /// Stores a Razorpay key secret for [mode] ('test' | 'live') securely
   /// (encrypted server-side via Cloud Function).
   Future<Either<Failure, void>> setRazorpaySecret({
