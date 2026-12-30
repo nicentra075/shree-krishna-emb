@@ -5,10 +5,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:shree_krishna_core/utils/either.dart';
+import 'package:shree_krishna_design_system/shree_krishna_design_system.dart'
+    show AppSnackbar;
 import 'package:shree_krishna_emb_admin/bloc/admin_auth/admin_auth_bloc.dart';
 import 'package:shree_krishna_emb_admin/bloc/design_store/categories_cubit.dart';
 import 'package:shree_krishna_emb_admin/bloc/design_store/collections_cubit.dart';
 import 'package:shree_krishna_emb_admin/bloc/design_store/designs_cubit.dart';
+import 'package:shree_krishna_emb_admin/core/utils/global_navigator.dart';
 import 'package:shree_krishna_emb_admin/data/datasources/firebase_image_storage_datasource.dart';
 import 'package:shree_krishna_emb_admin/data/models/collection_model.dart';
 import 'package:shree_krishna_emb_admin/data/models/design_model.dart';
@@ -38,6 +41,9 @@ class _Users implements UserListRepository {
         )
       : super.noSuchMethod(i);
 }
+
+final AdminAuthRepository fakeAuth = _Auth();
+final UserListRepository fakeUsers = _Users();
 
 class _Catalog implements CatalogRepository {
   @override
@@ -74,14 +80,18 @@ class _Collections extends CollectionsCubit {
 DesignFileRef _file(String format, int n) =>
     DesignFileRef(format: format, name: 'part$n', url: 'u/$format/$n');
 
-DesignModel design({String? collectionId = 'c1'}) => DesignModel(
+DesignModel design({
+  String? collectionId = 'c1',
+  List<String> formats = const ['DST', 'EMB'],
+  List<DesignFileRef>? files,
+}) => DesignModel(
   id: 'd1',
   name: 'Zarkhan',
   code: 'SK-104',
   price: 101,
   collectionId: collectionId,
-  designFormats: const ['DST', 'EMB'],
-  designFiles: [_file('DST', 1), _file('DST', 2), _file('EMB', 1)],
+  designFormats: formats,
+  designFiles: files ?? [_file('DST', 1), _file('DST', 2), _file('EMB', 1)],
   createdAt: DateTime(2026),
 );
 
@@ -90,11 +100,13 @@ Future<FakeDesignsCubit> pumpDialog(
   DesignModel? model,
   Size size = const Size(1400, 1300),
   ThemeData? theme,
+  bool settle = true, // loading images never settle
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final designs = FakeDesignsCubit();
+  AppSnackbar.setNavigatorKey(GlobalNavigator.navigatorKey); // as in main.dart
   await tester.pumpWidget(
     MultiBlocProvider(
       providers: [
@@ -106,12 +118,13 @@ Future<FakeDesignsCubit> pumpDialog(
         ),
       ],
       child: MaterialApp(
+        navigatorKey: GlobalNavigator.navigatorKey,
         theme: theme ?? AppTheme.lightTheme,
         home: Scaffold(body: DesignEditDialog(design: model)),
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  settle ? await tester.pumpAndSettle() : await tester.pump();
   return designs;
 }
 
@@ -160,7 +173,50 @@ void main() {
     await t.pump();
     expect(find.text('This field is required'), findsNWidgets(2));
     expect(find.text('Enter a price or turn on Free Design'), findsOneWidget);
+    expect(find.text('Add at least one design file'), findsOneWidget);
     expect(designs.saved, isNull);
+    await t.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('a design without any file cannot be saved', (t) async {
+    final designs = await pumpDialog(
+      t,
+      model: design(formats: const [], files: const []),
+    );
+    // Not flagged until the first save attempt.
+    expect(find.text('Add at least one design file'), findsNothing);
+    await t.tap(find.text('Save'));
+    await t.pump();
+    // Shown under the field and in the toast.
+    expect(find.text('Add at least one design file'), findsNWidgets(2));
+    expect(designs.saved, isNull);
+    await t.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('removing the last file of a format blocks saving until the '
+      'format is turned off', (t) async {
+    const error = 'Add a file for EMB, or turn that format off';
+    final designs = await pumpDialog(t, model: design());
+    await t.ensureVisible(find.byIcon(Icons.close).last);
+    await t.tap(find.byIcon(Icons.close).last);
+    await t.pump();
+    await t.tap(find.text('Save'));
+    await t.pump();
+    expect(find.text(error), findsNWidgets(2));
+    expect(designs.saved, isNull);
+    await t.pumpAndSettle(); // toast finishes opening, which starts its timer
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    expect(find.text(error), findsOneWidget); // only the one under the field
+
+    await t.ensureVisible(find.widgetWithText(FilterChip, 'EMB'));
+    await t.tap(find.widgetWithText(FilterChip, 'EMB'));
+    await t.pumpAndSettle();
+    expect(find.text(error), findsNothing);
+    designs.error = 'offline'; // keeps the dialog open
+    await t.tap(find.text('Save'));
+    await t.pump();
+    expect(designs.saved!.designFormats, ['DST']);
     await t.pump(const Duration(seconds: 10));
   });
 

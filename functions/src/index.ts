@@ -21,6 +21,11 @@
  *   downloads/downloadDesignFile     (onRequest) stream a file for a link
  *   downloads/protectDesignFiles     (onCall)    admin: lock older files
  *
+ * AI help for the Add Design form — exported here:
+ *   ai/readDesignFile     (onCall) staff: EMB -> facts, name, description
+ *   ai/generateModelImage (onCall) staff: design picture -> model photo
+ *   ai/getDesignFilePreviews (onCall) staff: pictures of EMB and DST files
+ *
  * Push notifications — exported here:
  *   notifications/broadcastNotification (onCall)    admin ad-hoc announcement
  *   notifications/onOrderFinalized      (trigger)   admin purchase inbox alert
@@ -60,6 +65,10 @@ export {
   getDesignDownloadLinks,
   protectDesignFiles,
 } from "./downloads";
+
+// ---- AI help for the Add Design form ----------------------------------------
+export { generateModelImage, readDesignFile } from "./ai";
+export { getDesignFilePreviews } from "./ai/filePreviews";
 
 // ---- Reviews ----------------------------------------------------------------
 export { onReviewWritten } from "./reviews/onReviewWritten";

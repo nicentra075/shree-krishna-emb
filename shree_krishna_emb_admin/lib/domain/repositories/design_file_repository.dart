@@ -15,4 +15,8 @@ abstract class DesignFileRepository {
     void Function(double progress)? onProgress,
   });
   Future<Either<Failure, void>> delete(DesignFileAssetModel asset);
+
+  /// Picture (JPEG) of the design in the EMB or DST file stored at [path], or
+  /// null when the file has none.
+  Future<Either<Failure, Uint8List?>> preview(String path);
 }

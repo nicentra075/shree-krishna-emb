@@ -10,6 +10,8 @@ import { defineSecret } from "firebase-functions/params";
  *   firebase functions:secrets:set SMTP_USER
  *   firebase functions:secrets:set SMTP_PASS
  *   firebase functions:secrets:set OTP_PEPPER
+ *   firebase functions:secrets:set CLOUDFLARE_ACCOUNT_ID
+ *   firebase functions:secrets:set CLOUDFLARE_AI_TOKEN
  *
  * Each function declares which secrets it needs via { secrets: [...] }.
  *
@@ -34,3 +36,10 @@ export const OTP_PEPPER = defineSecret("OTP_PEPPER");
  * Any length — the crypto layer hashes it to a 32-byte key.
  */
 export const SECRETS_ENCRYPTION_KEY = defineSecret("SECRETS_ENCRYPTION_KEY");
+
+/**
+ * Cloudflare Workers AI (free daily allowance), used by ai/. The token only
+ * needs the "Workers AI" permission. Setup: functions/AI_SETUP.md.
+ */
+export const CLOUDFLARE_ACCOUNT_ID = defineSecret("CLOUDFLARE_ACCOUNT_ID");
+export const CLOUDFLARE_AI_TOKEN = defineSecret("CLOUDFLARE_AI_TOKEN");

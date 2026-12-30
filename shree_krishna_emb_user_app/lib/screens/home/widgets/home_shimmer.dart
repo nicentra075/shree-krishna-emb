@@ -93,7 +93,7 @@ class HomeShimmer extends StatelessWidget {
   /// A horizontal row of two-and-a-bit design-card skeletons.
   Widget _designRow() {
     return SizedBox(
-      height: 210,
+      height: 272,
       child: ListView(
         scrollDirection: Axis.horizontal,
         physics: const NeverScrollableScrollPhysics(),
@@ -111,11 +111,11 @@ class HomeShimmer extends StatelessWidget {
 
   Widget _designCard() {
     return SizedBox(
-      width: 170,
+      width: 160,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _box(170, 150, 12),
+          _box(160, 200, 12),
           const SizedBox(height: 8),
           _box(130, 14, 4),
           const SizedBox(height: 6),

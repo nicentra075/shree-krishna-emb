@@ -22,6 +22,8 @@ export const Collections = {
   userNotifications: "notifications",
   adminNotifications: "admin_notifications",
   downloadLinks: "download_links", // server only: temporary file links
+  aiUsage: "ai_usage", // server only: AI uses per person per day
+  designFilePreviews: "design_file_previews", // server only: picture cache
   // Subcollections
   purchases: "purchases", // users/{uid}/purchases/{designId}
   reviews: "reviews", // designs/{designId}/reviews/{reviewerUid}

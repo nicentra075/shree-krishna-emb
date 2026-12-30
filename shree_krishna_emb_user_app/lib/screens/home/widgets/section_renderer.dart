@@ -320,7 +320,12 @@ class _DesignsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 190,
+      // Image slot + text padding (24) + a two-line name and the price (three
+      // 16px lines), which grow with the user's system font size.
+      height:
+          _DesignCard.imageHeight +
+          24 +
+          MediaQuery.textScalerOf(context).scale(16) * 3,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -332,7 +337,7 @@ class _DesignsRow extends StatelessWidget {
         itemBuilder: (context, i) => Align(
           alignment: Alignment.topCenter,
           child: SizedBox(
-            width: 160,
+            width: _DesignCard.imageWidth,
             child: _DesignCard(item: items[i], onNavigate: onNavigate),
           ),
         ),
@@ -438,6 +443,11 @@ class _DesignCard extends StatelessWidget {
   final void Function(String?) onNavigate;
   const _DesignCard({required this.item, required this.onNavigate});
 
+  /// 4:5 portrait slot. Garment images are mostly portrait, so a landscape slot
+  /// would crop them down to a thin strip.
+  static const double imageWidth = 160;
+  static const double imageHeight = 200;
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -456,8 +466,21 @@ class _DesignCard extends StatelessWidget {
               children: [
                 AppNetworkImage(
                   imageUrl: item.firstImageUrl,
-                  height: 120,
+                  height: imageHeight,
                   width: double.infinity,
+                  // Keep the neckline in view; crop from the bottom.
+                  alignment: Alignment.topCenter,
+                  // The card already clips its own corners.
+                  borderRadius: BorderRadius.zero,
+                ),
+                // Faint tint so white-background artwork still reads as a
+                // filled image area against the card.
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ColoredBox(
+                      color: colorScheme.scrim.withValues(alpha: 0.04),
+                    ),
+                  ),
                 ),
                 Positioned(
                   top: 8,

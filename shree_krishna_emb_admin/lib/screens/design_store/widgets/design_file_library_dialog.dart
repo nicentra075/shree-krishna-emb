@@ -6,6 +6,7 @@ import 'package:shree_krishna_design_system/shree_krishna_design_system.dart';
 import 'package:shree_krishna_emb_admin/bloc/media/design_file_library_cubit.dart';
 import 'package:shree_krishna_emb_admin/data/models/design_file_asset_model.dart';
 import 'package:shree_krishna_emb_admin/l10n/app_localization.dart';
+import 'package:shree_krishna_emb_admin/screens/design_store/widgets/design_file_thumb.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/widgets/upload_zone_dialog.dart';
 import 'package:shree_krishna_emb_admin/theme/app_theme.dart';
 
@@ -376,11 +377,7 @@ class _DesignFileLibraryDialogState extends State<_DesignFileLibraryDialog> {
                     size: 20,
                   ),
                 ),
-              Icon(
-                Icons.insert_drive_file_outlined,
-                color: Theme.of(context).colorScheme.primary,
-                size: 24,
-              ),
+              DesignFileThumb(path: asset.path, name: asset.name),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -392,7 +389,7 @@ class _DesignFileLibraryDialogState extends State<_DesignFileLibraryDialog> {
                         color: colorScheme.onSurface,
                         fontWeight: FontWeight.w600,
                       ),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                     if (asset.sizeBytes > 0)

@@ -11,6 +11,8 @@ import 'package:shree_krishna_emb_admin/bloc/admin_auth/password_reset_cubit.dar
 import 'package:shree_krishna_emb_admin/bloc/dashboard/dashboard_stats_cubit.dart';
 import 'package:shree_krishna_emb_admin/bloc/notifications/admin_notifications_cubit.dart';
 import 'package:shree_krishna_emb_admin/bloc/notifications/broadcast_cubit.dart';
+import 'package:shree_krishna_emb_admin/bloc/design_store/ai_design_cubit.dart';
+import 'package:shree_krishna_emb_admin/bloc/design_store/ai_garments_cubit.dart';
 import 'package:shree_krishna_emb_admin/bloc/design_store/categories_cubit.dart';
 import 'package:shree_krishna_emb_admin/bloc/design_store/collections_cubit.dart';
 import 'package:shree_krishna_emb_admin/bloc/design_store/designs_cubit.dart';
@@ -24,6 +26,8 @@ import 'package:shree_krishna_emb_admin/bloc/platform_config/platform_config_cub
 import 'package:shree_krishna_emb_admin/bloc/reports/reports_cubit.dart';
 import 'package:shree_krishna_emb_admin/bloc/transactions/orders_cubit.dart';
 import 'package:shree_krishna_emb_admin/data/datasources/firebase_admin_auth_datasource.dart';
+import 'package:shree_krishna_emb_admin/data/datasources/firebase_ai_design_datasource.dart';
+import 'package:shree_krishna_emb_admin/data/datasources/firebase_ai_garment_datasource.dart';
 import 'package:shree_krishna_emb_admin/data/datasources/firebase_admin_notifications_datasource.dart';
 import 'package:shree_krishna_emb_admin/data/services/broadcast_service.dart';
 import 'package:shree_krishna_emb_admin/data/datasources/firebase_image_storage_datasource.dart';
@@ -39,6 +43,8 @@ import 'package:shree_krishna_emb_admin/data/datasources/firebase_platform_confi
 import 'package:shree_krishna_emb_admin/data/datasources/firebase_reports_datasource.dart';
 import 'package:shree_krishna_emb_admin/data/datasources/firebase_user_list_datasource.dart';
 import 'package:shree_krishna_emb_admin/data/repositories/admin_auth_repository_impl.dart';
+import 'package:shree_krishna_emb_admin/data/repositories/ai_design_repository_impl.dart';
+import 'package:shree_krishna_emb_admin/data/repositories/ai_garment_repository_impl.dart';
 import 'package:shree_krishna_emb_admin/data/repositories/admin_notifications_repository_impl.dart';
 import 'package:shree_krishna_emb_admin/data/repositories/catalog_repository_impl.dart';
 import 'package:shree_krishna_emb_admin/data/repositories/dashboard_stats_repository_impl.dart';
@@ -52,6 +58,8 @@ import 'package:shree_krishna_emb_admin/data/repositories/platform_config_reposi
 import 'package:shree_krishna_emb_admin/data/repositories/reports_repository_impl.dart';
 import 'package:shree_krishna_emb_admin/data/repositories/user_list_repository_impl.dart';
 import 'package:shree_krishna_emb_admin/domain/repositories/admin_notifications_repository.dart';
+import 'package:shree_krishna_emb_admin/domain/repositories/ai_design_repository.dart';
+import 'package:shree_krishna_emb_admin/domain/repositories/ai_garment_repository.dart';
 import 'package:shree_krishna_emb_admin/domain/repositories/dashboard_stats_repository.dart';
 import 'package:shree_krishna_emb_admin/domain/repositories/media_repository.dart';
 import 'package:shree_krishna_emb_admin/domain/repositories/notification_settings_repository.dart';
@@ -198,6 +206,7 @@ Future<void> setupAdminServiceLocator(SharedPreferences prefs) async {
     FirebaseDesignFileDataSource(
       firestore: getIt<FirebaseFirestore>(),
       storage: getIt<ImageStorageDataSource>(),
+      functions: getIt<FirebaseFunctions>(),
     ),
   );
   getIt.registerSingleton<DesignFileRepository>(
@@ -216,6 +225,29 @@ Future<void> setupAdminServiceLocator(SharedPreferences prefs) async {
   );
   getIt.registerFactory<HomeLayoutCubit>(
     () => HomeLayoutCubit(repository: getIt<HomeConfigRepository>()),
+  );
+
+  // AI help in the Add Design form (staff-only Cloud Functions)
+  getIt.registerSingleton<AiDesignDataSource>(
+    FirebaseAiDesignDataSource(functions: getIt<FirebaseFunctions>()),
+  );
+  getIt.registerSingleton<AiDesignRepository>(
+    AiDesignRepositoryImpl(dataSource: getIt<AiDesignDataSource>()),
+  );
+  getIt.registerFactory<AiDesignCubit>(
+    () => AiDesignCubit(
+      repository: getIt<AiDesignRepository>(),
+      media: getIt<MediaRepository>(),
+    ),
+  );
+  getIt.registerSingleton<AiGarmentDataSource>(
+    FirebaseAiGarmentDataSource(firestore: getIt<FirebaseFirestore>()),
+  );
+  getIt.registerSingleton<AiGarmentRepository>(
+    AiGarmentRepositoryImpl(dataSource: getIt<AiGarmentDataSource>()),
+  );
+  getIt.registerFactory<AiGarmentsCubit>(
+    () => AiGarmentsCubit(repository: getIt<AiGarmentRepository>()),
   );
 
   // MEDIA page - all images + design files and what uses them

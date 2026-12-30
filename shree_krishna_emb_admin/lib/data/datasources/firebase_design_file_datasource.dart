@@ -1,7 +1,11 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:shree_krishna_core/shree_krishna_core.dart';
+import 'package:shree_krishna_emb_admin/core/utils/app_logger.dart';
 import 'package:shree_krishna_emb_admin/data/datasources/firebase_image_storage_datasource.dart';
 import 'package:shree_krishna_emb_admin/data/models/design_file_asset_model.dart';
 
@@ -15,8 +19,19 @@ class FirebaseDesignFileDataSource {
   FirebaseDesignFileDataSource({
     required FirebaseFirestore firestore,
     required ImageStorageDataSource storage,
+    required FirebaseFunctions functions,
   }) : _firestore = firestore,
-       _storage = storage;
+       _storage = storage,
+       _previews = DesignFilePreviewLoader((paths) async {
+         final result = await functions
+             .httpsCallable(CloudFunctionNames.getDesignFilePreviews)
+             .call<Map<String, dynamic>>({'paths': paths});
+         return Map<String, dynamic>.from(result.data['previews'] as Map);
+       });
+
+  final DesignFilePreviewLoader _previews;
+
+  Future<Uint8List?> preview(String path) => _previews.load(path);
 
   CollectionReference<Map<String, dynamic>> get _col =>
       _firestore.collection('design_files');
@@ -89,6 +104,58 @@ class FirebaseDesignFileDataSource {
       await _col.doc(asset.id).delete();
     } on FirebaseException catch (e) {
       throw ServerException(message: e.message ?? 'Design file delete failed');
+    }
+  }
+}
+
+/// Collects the previews asked for at the same moment (one per visible row)
+/// into a single server call, and remembers the answers.
+class DesignFilePreviewLoader {
+  /// The server's limit per call.
+  static const maxPaths = 50;
+
+  /// Returns path -> base64 JPEG or null.
+  final Future<Map<String, dynamic>> Function(List<String> paths) _fetch;
+  final _known = <String, Future<Uint8List?>>{};
+  final _waiting = <String, Completer<Uint8List?>>{};
+
+  DesignFilePreviewLoader(this._fetch);
+
+  Future<Uint8List?> load(String path) => _known.putIfAbsent(path, () {
+    if (_waiting.isEmpty) {
+      Timer(const Duration(milliseconds: 50), _sendAll);
+    }
+    return (_waiting[path] = Completer()).future;
+  });
+
+  void _sendAll() {
+    final batch = Map.of(_waiting);
+    _waiting.clear();
+    final paths = batch.keys.toList();
+    for (var i = 0; i < paths.length; i += maxPaths) {
+      _send(paths.skip(i).take(maxPaths).toList(), batch);
+    }
+  }
+
+  Future<void> _send(
+    List<String> paths,
+    Map<String, Completer<Uint8List?>> batch,
+  ) async {
+    try {
+      final previews = await _fetch(paths);
+      for (final path in paths) {
+        final data = previews[path] as String?;
+        batch[path]!.complete(data == null ? null : base64Decode(data));
+      }
+    } catch (e, s) {
+      AppLogger.logError('getDesignFilePreviews', error: e, stackTrace: s);
+      for (final path in paths) {
+        if (batch[path]!.isCompleted) continue;
+        _known.remove(path); // ask again next time
+        batch[path]!.completeError(
+          ServerException(message: 'Could not load the design picture'),
+        );
+      }
     }
   }
 }

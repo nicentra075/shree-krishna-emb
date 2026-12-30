@@ -201,6 +201,18 @@ Writers: functions (order/user/refund events) + admin client (design/category CR
 
 `{ seq: int, year: int }` — transactional increment inside `finalizeOrder`; seq resets on year roll. Functions only.
 
+### 2.16 `ai_usage/{uid}`
+
+`{ day: 'YYYY-MM-DD' (UTC), image: int, text: int }` — AI uses per person per day (`readDesignFile`, `generateModelImage`). Read/write: **nobody** (functions only; covered by the default deny rule).
+
+### 2.17 `design_file_previews/{sha256(path)}`
+
+`{ path: string, preview: string|null }` — cached base64 JPEG of an EMB/DST file, so `getDesignFilePreviews` reads each file only once. `null` = the file has no picture. Read/write: **nobody** (functions only; covered by the default deny rule).
+
+### 2.18 `config/aiGarments` — fixed doc id
+
+`{ items: array<map> { id, name, details }, updatedAt }` (1 to 50 items) — garment types in the admin app's "Generate with AI" dialog. Missing doc = the built-in list (`kBuiltInGarments`). Read: admin + designer. Write: admin.
+
 ---
 
 ## 3. Firebase Storage layout

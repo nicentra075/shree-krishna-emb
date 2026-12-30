@@ -361,7 +361,7 @@ class _DesignDetailScreenState extends State<DesignDetailScreen> {
       if (d.height > 0 || d.width > 0)
         (
           '${strings.heightLabel} × ${strings.widthLabel}',
-          '${d.height} × ${d.width}',
+          '${d.height} × ${d.width} mm',
         ),
     ];
   }

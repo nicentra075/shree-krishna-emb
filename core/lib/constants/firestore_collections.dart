@@ -33,6 +33,9 @@ class FirestoreCollections {
   static const String configPlatformDoc = 'platform';
   static const String configSecretsDoc = 'secrets';
   static const String configHomeFeedDoc = 'homeFeed';
+
+  /// config/aiGarments (single doc) — garment types of the AI photo dialog.
+  static const String configAiGarmentsDoc = 'aiGarments';
   static const String statsGlobalDoc = 'global';
   static const String countersInvoicesDoc = 'invoices';
 
@@ -68,4 +71,7 @@ class CloudFunctionNames {
   static const String broadcastNotification = 'broadcastNotification';
   static const String refreshRoleClaim = 'refreshRoleClaim';
   static const String deleteMyAccount = 'deleteMyAccount';
+  static const String readDesignFile = 'readDesignFile';
+  static const String generateModelImage = 'generateModelImage';
+  static const String getDesignFilePreviews = 'getDesignFilePreviews';
 }

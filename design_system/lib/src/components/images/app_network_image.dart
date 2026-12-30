@@ -16,6 +16,9 @@ class AppNetworkImage extends StatelessWidget {
   final double? width;
   final double? height;
   final BoxFit fit;
+
+  /// Which part of the image stays visible when [fit] crops it.
+  final Alignment alignment;
   final BorderRadius? borderRadius;
 
   /// Downscale decode size for grid/list thumbnails (logical px).
@@ -30,6 +33,7 @@ class AppNetworkImage extends StatelessWidget {
     this.width,
     this.height,
     this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
     this.borderRadius,
     this.memCacheWidth,
     this.placeholderIcon = Icons.image_outlined,
@@ -83,6 +87,7 @@ class AppNetworkImage extends StatelessWidget {
         width: width,
         height: height,
         fit: fit,
+        alignment: alignment,
         memCacheWidth: memCacheWidth,
         placeholder: (context, url) => AppShimmer(
           child: Container(

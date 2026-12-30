@@ -14,6 +14,7 @@ import 'package:shree_krishna_emb_admin/domain/entities/design.dart';
 import 'package:shree_krishna_emb_admin/domain/repositories/user_list_repository.dart';
 import 'package:shree_krishna_emb_admin/l10n/app_localization.dart';
 import 'package:shree_krishna_emb_admin/l10n/locales/locale_base.dart';
+import 'package:shree_krishna_emb_admin/screens/design_store/dialogs/ai_generate_dialog.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/widgets/collection_picker.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/widgets/design_file_field.dart';
 import 'package:shree_krishna_emb_admin/screens/design_store/widgets/form_section.dart';
@@ -136,6 +137,53 @@ class _DesignEditDialogState extends State<DesignEditDialog> {
 
   void _refresh() => setState(() {});
 
+  Future<void> _generateWithAi() async {
+    final result = await showAiGenerateDialog(
+      context,
+      photos: _images,
+      files: _designFiles,
+      canManageGarments: !_lockedAuthor, // designers only choose
+    );
+    if (result == null || !mounted) return;
+    void fill(TextEditingController field, String value) {
+      if (value.isNotEmpty) field.text = value;
+    }
+
+    final cover = result.coverUrl;
+    final photo = result.photoUrl;
+    final file = result.file;
+    setState(() {
+      _images = [
+        ?cover, // the first image is the cover
+        ..._images,
+        // Buyers should also see the real design.
+        if (photo != null && !_images.contains(photo)) photo,
+      ];
+      if (file != null) {
+        if (!_designFiles.any((f) => f.key == file.key)) {
+          _designFiles = [..._designFiles, file];
+        }
+        _designFormats = [
+          for (final f in kDesignFormats)
+            if (f == file.format || _designFormats.contains(f)) f,
+        ];
+      }
+    });
+    fill(_name, result.name);
+    fill(_description, result.description);
+    final info = result.info;
+    if (info != null) {
+      fill(_color, info.colorText);
+      fill(_stitch, _numText(info.stitchCount));
+      fill(_height, _numText(info.heightMm));
+      fill(_width, _numText(info.widthMm));
+    }
+    ResponsiveSnackbar.showSuccess(
+      AppLocalization.strings.aiFilledForm,
+      context,
+    );
+  }
+
   /// Zero reads as "not filled in", so the field shows its hint instead.
   static String _numText(int? value) =>
       (value ?? 0) == 0 ? '' : value.toString();
@@ -163,6 +211,17 @@ class _DesignEditDialogState extends State<DesignEditDialog> {
     return discount > 0 && discount >= price
         ? AppLocalization.strings.discountTooHigh
         : null;
+  }
+
+  /// Buyers download these files, so a design needs at least one, and every
+  /// format it offers needs its own.
+  String? _validateFiles() {
+    final strings = AppLocalization.strings;
+    if (_designFiles.isEmpty) return strings.designFileRequired;
+    final empty = _designFormats.where(
+      (format) => !_designFiles.any((f) => f.format == format),
+    );
+    return empty.isEmpty ? null : strings.formatNeedsFile(empty.join(', '));
   }
 
   Widget _authorPicker(LocaleStrings strings) {
@@ -362,6 +421,21 @@ class _DesignEditDialogState extends State<DesignEditDialog> {
       icon: Icons.info_outline,
       title: strings.basicDetails,
       children: [
+        Text(
+          strings.generateWithAiHint,
+          style: AppTextStyles.bodySmall(color: colorScheme.onSurfaceVariant),
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 8),
+        AppButton(
+          label: strings.generateWithAi,
+          leadingIcon: Icons.auto_awesome,
+          variant: AppButtonVariant.outlined,
+          isFullWidth: true,
+          onPressed: _saving ? null : _generateWithAi,
+        ),
+        const SizedBox(height: 16),
         AppMultiImagePicker(
           label: strings.designImages,
           values: _images,
@@ -541,6 +615,8 @@ class _DesignEditDialogState extends State<DesignEditDialog> {
       icon: Icons.layers_outlined,
       title: strings.designFiles,
       subtitle: strings.designFilesHelp,
+      isRequired: true,
+      error: _submitted ? _validateFiles() : null,
       children: [
         DesignFilesField(
           formats: _designFormats,
@@ -633,6 +709,12 @@ class _DesignEditDialogState extends State<DesignEditDialog> {
     final fieldsValid = _formKey.currentState!.validate();
     if (!fieldsValid || _collectionId == null) {
       ResponsiveSnackbar.showError(strings.checkHighlightedFields, context);
+      return;
+    }
+    // The files section can be scrolled out of view, so say what is missing.
+    final filesError = _validateFiles();
+    if (filesError != null) {
+      ResponsiveSnackbar.showError(filesError, context);
       return;
     }
     final cubit = context.read<DesignsCubit>();

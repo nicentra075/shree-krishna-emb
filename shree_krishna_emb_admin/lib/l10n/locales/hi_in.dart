@@ -569,9 +569,9 @@ class HiINStrings implements LocaleStrings {
   @override
   String get stitchCount => 'टांके की संख्या';
   @override
-  String get heightLabel => 'ऊंचाई';
+  String get heightLabel => 'ऊंचाई (मिमी)';
   @override
-  String get widthLabel => 'चौड़ाई';
+  String get widthLabel => 'चौड़ाई (मिमी)';
   @override
   String get designImages => 'डिज़ाइन छवियाँ';
   @override
@@ -942,6 +942,11 @@ class HiINStrings implements LocaleStrings {
   @override
   String get checkHighlightedFields => 'कृपया हाइलाइट किए गए फ़ील्ड जाँचें';
   @override
+  String get designFileRequired => 'कम से कम एक डिज़ाइन फ़ाइल जोड़ें';
+  @override
+  String formatNeedsFile(String formats) =>
+      '$formats के लिए फ़ाइल जोड़ें, या वह फ़ॉर्मेट बंद करें';
+  @override
   String get media => 'मीडिया';
   @override
   String get images => 'इमेज';
@@ -1007,4 +1012,109 @@ class HiINStrings implements LocaleStrings {
   String get demoOrderNote => 'डेमो ऑर्डर के लिए नहीं';
   @override
   String get notRecorded => 'दर्ज नहीं है';
+
+  // ========== AI help in Add Design ==========
+  @override
+  String get generateWithAi => 'AI से बनाएं';
+  @override
+  String get generateWithAiHint =>
+      'इस डिज़ाइन को पहने मॉडल की कवर फ़ोटो बनाएं, या EMB फ़ाइल से विवरण भरें।';
+  @override
+  String get aiFromPhoto => 'फ़ोटो से';
+  @override
+  String get aiFromEmb => 'EMB फ़ाइल से';
+  @override
+  String get aiDesignPhoto => 'डिज़ाइन फ़ोटो';
+  @override
+  String get aiDesignPhotoOptional => 'डिज़ाइन फ़ोटो (वैकल्पिक)';
+  @override
+  String get aiPhotoHelp => 'कढ़ाई की साफ़ और सीधी फ़ोटो इस्तेमाल करें।';
+  @override
+  String get aiEmbPhotoHelp =>
+      'फ़ाइल के अंदर की छोटी तस्वीर से बेहतर नतीजा साफ़ फ़ोटो से मिलता है।';
+  @override
+  String get aiEmbFile => 'EMB फ़ाइल';
+  @override
+  String get aiChooseEmb => 'EMB फ़ाइल चुनें';
+  @override
+  String get aiOnlyEmb => 'EMB फ़ाइल चुनें। DST और DHE अभी समर्थित नहीं हैं।';
+  @override
+  String get aiStoredPhotosOnly =>
+      'फ़ोटो अपलोड करें या लाइब्रेरी से चुनें। वेबसाइट लिंक यहां काम नहीं करते।';
+  @override
+  String get aiGarment => 'परिधान';
+  @override
+  String get garmentSaree => 'साड़ी';
+  @override
+  String get garmentKurti => 'कुर्ती';
+  @override
+  String get garmentLehenga => 'लहंगा';
+  @override
+  String get garmentBlouse => 'ब्लाउज़';
+  @override
+  String get garmentGown => 'गाउन';
+  @override
+  String get aiNotes => 'अतिरिक्त निर्देश (वैकल्पिक)';
+  @override
+  String get aiNotesHint => 'जैसे लाल सिल्क, महल की पृष्ठभूमि';
+  @override
+  String get aiGenerate => 'बनाएं';
+  @override
+  String get aiTryAgain => 'फिर से बनाएं';
+  @override
+  String get aiUseThis => 'इसे इस्तेमाल करें';
+  @override
+  String get aiReading => 'फ़ाइल पढ़ी जा रही है…';
+  @override
+  String get aiDrawing => 'फ़ोटो बनाई जा रही है…';
+  @override
+  String get aiCheckPhoto =>
+      'AI कढ़ाई के छोटे विवरण बदल सकता है। इस्तेमाल से पहले असली डिज़ाइन से मिलाएं।';
+  @override
+  String get aiUseAsCover => 'इस फ़ोटो को कवर छवि बनाएं';
+  @override
+  String get aiNeedsPhoto =>
+      'इस फ़ाइल के अंदर की तस्वीर बहुत छोटी है। मॉडल फ़ोटो बनाने के लिए डिज़ाइन फ़ोटो जोड़ें।';
+  @override
+  String get aiFileDetails => 'फ़ाइल से विवरण';
+  @override
+  String get aiSize => 'आकार (ऊंचाई × चौड़ाई)';
+  @override
+  String get aiThreadColors => 'धागे के रंग';
+  @override
+  String get aiFilledForm => 'फ़ॉर्म में जोड़ा गया। जांचें, फिर सेव करें।';
+  @override
+  String get viewLarger => 'बड़ा करके देखें';
+  @override
+  String get zoomIn => 'ज़ूम इन';
+  @override
+  String get zoomOut => 'ज़ूम आउट';
+  @override
+  String get aiModelPhoto => 'मॉडल फ़ोटो';
+  @override
+  String get garmentTypes => 'परिधान के प्रकार';
+  @override
+  String get manageGarments => 'जोड़ें या बदलें';
+  @override
+  String get addGarment => 'परिधान जोड़ें';
+  @override
+  String get editGarment => 'परिधान बदलें';
+  @override
+  String get garmentName => 'परिधान का नाम';
+  @override
+  String get garmentNameHint => 'जैसे अनारकली सूट';
+  @override
+  String get garmentDetails => 'कैसा दिखता है (वैकल्पिक)';
+  @override
+  String get garmentDetailsHint => 'जैसे ज़मीन तक लंबा, घेरदार, पूरी आस्तीन';
+  @override
+  String get garmentNameTaken => 'यह परिधान पहले से सूची में है।';
+  @override
+  String get garmentSaved => 'परिधान सेव हो गया';
+  @override
+  String garmentTooLong(int name, int details) =>
+      'नाम $name और विवरण $details अक्षरों से कम रखें।';
+  @override
+  String deleteGarmentMessage(String name) =>
+      '"$name" को सूची से हटाएं? पहले बनी फ़ोटो वैसी ही रहेंगी।';
 }

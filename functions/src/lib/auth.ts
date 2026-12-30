@@ -9,7 +9,7 @@
  */
 import { HttpsError } from "firebase-functions/v2/https";
 
-import { Collections } from "../config/constants";
+import { Collections, Roles } from "../config/constants";
 import { db } from "./firebase";
 
 /** The subset of a callable request's `auth` that admin checks need. */
@@ -19,12 +19,14 @@ interface CallerAuth {
 }
 
 /**
- * Throws an HttpsError unless the caller is an authenticated admin. Returns the
- * caller's uid on success. Checks the `admin` custom claim first (cheap), then
- * falls back to the Firestore `users/{uid}.role` field.
+ * The caller's role: the custom claim when it is one of [accepted] (cheap),
+ * otherwise the Firestore `users/{uid}.role` field, which is what the admin app
+ * and the rules actually use.
  */
-export async function assertAdmin(
+async function assertRole(
   auth: CallerAuth | undefined,
+  accepted: string[],
+  denied: string,
 ): Promise<string> {
   if (!auth) {
     throw new HttpsError(
@@ -32,23 +34,32 @@ export async function assertAdmin(
       "You are signed out. Please sign in again and retry.",
     );
   }
+  if (accepted.includes(String(auth.token.role))) return auth.uid;
 
-  // 1) Custom claim (set via Admin SDK setCustomUserClaims, if ever used).
-  if (auth.token.role === "admin") return auth.uid;
-
-  // 2) Firestore user role — the mechanism the admin app + rules actually use.
   const userSnap = await db
     .collection(Collections.users)
     .doc(auth.uid)
     .get();
-  const role = userSnap.exists
-    ? (userSnap.data() as Record<string, unknown>).role
-    : undefined;
-  if (role === "admin") return auth.uid;
+  if (accepted.includes(String(userSnap.data()?.role))) return auth.uid;
 
-  throw new HttpsError(
-    "permission-denied",
+  throw new HttpsError("permission-denied", denied);
+}
+
+/** Throws unless the caller is a signed-in admin. Returns the caller's uid. */
+export function assertAdmin(auth: CallerAuth | undefined): Promise<string> {
+  return assertRole(
+    auth,
+    [Roles.admin],
     "Your account does not have admin access, so this action was blocked. " +
       "Ask a super-admin to set your account's role to 'admin'.",
+  );
+}
+
+/** Throws unless the caller is an admin or a designer. Returns their uid. */
+export function assertStaff(auth: CallerAuth | undefined): Promise<string> {
+  return assertRole(
+    auth,
+    [Roles.admin, Roles.designer],
+    "Only admins and designers can do this.",
   );
 }

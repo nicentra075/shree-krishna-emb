@@ -207,6 +207,15 @@ service cloud.firestore {
         request.resource.data.sections.size() <= 50;
     }
 
+    // Garment types offered by "Generate with AI". Designers only choose.
+    match /config/aiGarments {
+      allow read: if isAdmin() || isDesigner();
+      allow write: if isAdmin() &&
+        request.resource.data.items is list &&
+        request.resource.data.items.size() >= 1 &&
+        request.resource.data.items.size() <= 50;
+    }
+
     // ==================== media library (admin) ====================
     // Index docs for reusable images in the admin Media Library. Admin-managed;
     // read allowed for any authed user (URLs are public anyway).

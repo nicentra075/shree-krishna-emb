@@ -60,4 +60,15 @@ class DesignFileRepositoryImpl implements DesignFileRepository {
       return Left(UnknownFailure(e.toString()));
     }
   }
+
+  @override
+  Future<Either<Failure, Uint8List?>> preview(String path) async {
+    try {
+      return Right(await _dataSource.preview(path));
+    } on ServerException catch (e) {
+      return Left(ServerFailure(e.message));
+    } catch (e) {
+      return Left(UnknownFailure(e.toString()));
+    }
+  }
 }

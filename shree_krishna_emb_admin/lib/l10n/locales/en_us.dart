@@ -571,9 +571,9 @@ class EnUSStrings implements LocaleStrings {
   @override
   String get stitchCount => 'Stitch Count';
   @override
-  String get heightLabel => 'Height';
+  String get heightLabel => 'Height (mm)';
   @override
-  String get widthLabel => 'Width';
+  String get widthLabel => 'Width (mm)';
   @override
   String get designImages => 'Design Images';
   @override
@@ -947,6 +947,11 @@ class EnUSStrings implements LocaleStrings {
   @override
   String get checkHighlightedFields => 'Please check the highlighted fields';
   @override
+  String get designFileRequired => 'Add at least one design file';
+  @override
+  String formatNeedsFile(String formats) =>
+      'Add a file for $formats, or turn that format off';
+  @override
   String get media => 'Media';
   @override
   String get images => 'Images';
@@ -1011,4 +1016,110 @@ class EnUSStrings implements LocaleStrings {
   String get demoOrderNote => 'None for demo orders';
   @override
   String get notRecorded => 'Not recorded';
+
+  // ========== AI help in Add Design ==========
+  @override
+  String get generateWithAi => 'Generate with AI';
+  @override
+  String get generateWithAiHint =>
+      'Create a cover photo of a model wearing this design, or fill in the details from an EMB file.';
+  @override
+  String get aiFromPhoto => 'From Photo';
+  @override
+  String get aiFromEmb => 'From EMB File';
+  @override
+  String get aiDesignPhoto => 'Design Photo';
+  @override
+  String get aiDesignPhotoOptional => 'Design Photo (optional)';
+  @override
+  String get aiPhotoHelp => 'Use a clear, straight photo of the embroidery.';
+  @override
+  String get aiEmbPhotoHelp =>
+      'A clear photo gives a better result than the small picture inside the file.';
+  @override
+  String get aiEmbFile => 'EMB File';
+  @override
+  String get aiChooseEmb => 'Choose EMB File';
+  @override
+  String get aiOnlyEmb =>
+      'Choose an EMB file. DST and DHE are not supported yet.';
+  @override
+  String get aiStoredPhotosOnly =>
+      'Upload the photo or choose it from the library. Website links can\'t be used here.';
+  @override
+  String get aiGarment => 'Garment';
+  @override
+  String get garmentSaree => 'Saree';
+  @override
+  String get garmentKurti => 'Kurti';
+  @override
+  String get garmentLehenga => 'Lehenga';
+  @override
+  String get garmentBlouse => 'Blouse';
+  @override
+  String get garmentGown => 'Gown';
+  @override
+  String get aiNotes => 'Extra Instructions (optional)';
+  @override
+  String get aiNotesHint => 'e.g. red silk, palace background';
+  @override
+  String get aiGenerate => 'Generate';
+  @override
+  String get aiTryAgain => 'Try Again';
+  @override
+  String get aiUseThis => 'Use This';
+  @override
+  String get aiReading => 'Reading the file…';
+  @override
+  String get aiDrawing => 'Creating the photo…';
+  @override
+  String get aiCheckPhoto =>
+      'AI can change small embroidery details. Compare this with the real design before you use it.';
+  @override
+  String get aiUseAsCover => 'Use this photo as the cover image';
+  @override
+  String get aiNeedsPhoto =>
+      'The picture inside this file is too small to use. Add a design photo to create the model photo.';
+  @override
+  String get aiFileDetails => 'Details from the File';
+  @override
+  String get aiSize => 'Size (height × width)';
+  @override
+  String get aiThreadColors => 'Thread Colors';
+  @override
+  String get aiFilledForm => 'Added to the form. Check it, then save.';
+  @override
+  String get viewLarger => 'View Larger';
+  @override
+  String get zoomIn => 'Zoom In';
+  @override
+  String get zoomOut => 'Zoom Out';
+  @override
+  String get aiModelPhoto => 'Model Photo';
+  @override
+  String get garmentTypes => 'Garment Types';
+  @override
+  String get manageGarments => 'Add or Edit';
+  @override
+  String get addGarment => 'Add Garment';
+  @override
+  String get editGarment => 'Edit Garment';
+  @override
+  String get garmentName => 'Garment Name';
+  @override
+  String get garmentNameHint => 'e.g. Anarkali Suit';
+  @override
+  String get garmentDetails => 'How It Looks (optional)';
+  @override
+  String get garmentDetailsHint => 'e.g. floor-length, flared, full sleeves';
+  @override
+  String get garmentNameTaken => 'This garment is already in the list.';
+  @override
+  String get garmentSaved => 'Garment saved';
+  @override
+  String garmentTooLong(int name, int details) =>
+      'Keep the name under $name letters and the details under $details.';
+  @override
+  String deleteGarmentMessage(String name) =>
+      'Delete "$name" from the garment list? Photos already created stay as they are.';
 }

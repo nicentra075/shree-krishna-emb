@@ -5,11 +5,14 @@ import 'package:shree_krishna_design_system/shree_krishna_design_system.dart';
 Color fieldBorderColor(BuildContext context) =>
     Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38);
 
-/// A titled, bordered group of related form fields.
+/// A titled, bordered group of related form fields. A required section gets a
+/// red asterisk, and [error] shows below its fields.
 class FormSection extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? subtitle;
+  final bool isRequired;
+  final String? error;
   final List<Widget> children;
 
   const FormSection({
@@ -18,6 +21,8 @@ class FormSection extends StatelessWidget {
     required this.title,
     required this.children,
     this.subtitle,
+    this.isRequired = false,
+    this.error,
   });
 
   @override
@@ -30,7 +35,9 @@ class FormSection extends StatelessWidget {
         color: colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: colorScheme.onSurface.withValues(alpha: 0.16),
+          color: error != null
+              ? colorScheme.error
+              : colorScheme.onSurface.withValues(alpha: 0.16),
         ),
       ),
       child: Column(
@@ -45,8 +52,17 @@ class FormSection extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  title,
+                child: Text.rich(
+                  TextSpan(
+                    text: title,
+                    children: [
+                      if (isRequired)
+                        TextSpan(
+                          text: ' *',
+                          style: TextStyle(color: colorScheme.error),
+                        ),
+                    ],
+                  ),
                   style: AppTextStyles.bodyLarge(
                     color: colorScheme.onSurface,
                     fontWeight: FontWeight.w700,
@@ -70,6 +86,15 @@ class FormSection extends StatelessWidget {
           ],
           const SizedBox(height: 16),
           ...children,
+          if (error != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              error!,
+              style: AppTextStyles.bodySmall(color: colorScheme.error),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
         ],
       ),
     );
